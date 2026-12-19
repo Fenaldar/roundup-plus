@@ -1,0 +1,10 @@
+[COMMON]
+DRY_RUN = true
+OVERSIZE = 4096K
+; Only set $Junk on originals matching this destination when explicitly enabled.
+MARK_JUNK = false
+JUNK_TARGET = /Spam
+
+[ACCOUNT]
+; EXAMPLE-A = "imaps://imap.example.invalid account-a replace-locally"
+; EXAMPLE-B = "imaps://imap.example.invalid account-b replace-locally"

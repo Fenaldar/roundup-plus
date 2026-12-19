@@ -1,3 +1,11 @@
+3.0.0 2026xxxx
+BR: Phase 1 defaults to dry-run and replaces moves and expunge with UID copies
+BR: Use private configuration, TLS, first-match rules and JSON checkpoints
+CR: Add optional verified $Junk marking, CLI guard and cron locking
+BF: Stop at failed operations and reject invalid expressions without PHP evaluation
+BF: Correct newsletter example and handle missing transfer encoding
+CR: Add offline regression and native TLS loopback tests
+
 2.1.0 20261224
 CR: Configuration: Added optional IMAP expunge (default off)
 

@@ -1,3 +1,12 @@
 /.idea/
 /build/
 /release/
+
+# Private Roundup configuration and generated files
+*.ini
+*.filter
+*.data
+*.lock
+*.log
+.roundup-*
+/private/
