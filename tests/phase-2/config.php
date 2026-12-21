@@ -71,6 +71,7 @@ try {
         ['enabled = []', "enabled = []\nenabled = [\"brands\"]", 'repeated'], // RP2-124
         ["mode = \"copy\"\ntarget = \"/Spam\"", 'mode = "move"', 'distinct target'], // RP2-125
         ['mode = "copy"', 'mode = "delete"', 'distinct target'],
+        ['[brand sample]', "[brand other]\nname = \"SAMPLE BRAND\"\nhosts = [\"exact:other.example.test\"]\n[brand sample]", 'repeats a display name'],
         ['[mailbox B]', '[mailbox a]', 'duplicate section'],
         ['"shared.list"', '"../shared.list"', 'filename'],
         ['"shared.list"', '"roundup.ini"', 'filename'],

@@ -28,7 +28,7 @@ final class Normalize
                 throw new InvalidSender('invalid-idn');
             }
         }
-        if (strlen($input) > 253 || (!$suffix && !str_contains($input, '.'))) {
+        if (strlen($input) > 253 || preg_match('/(?:^|\.)[0-9]+$/D', $input) || (!$suffix && !str_contains($input, '.'))) {
             throw new InvalidSender('invalid-domain');
         }
         foreach (explode('.', $input) as $label) {
@@ -107,6 +107,19 @@ final class SenderParser
             throw new InvalidSender('ambiguous-display');
         }
         if (str_contains($name, '=?')) {
+            // Accept complete encoded words only. iconv can silently skip damaged base64.
+            foreach (preg_split('/[ \t]+/', $name) as $word) {
+                if (!str_contains($word, '=?')) {
+                    continue;
+                }
+                if (!preg_match('/^=\?[a-z0-9._-]+\?([bq])\?([!-~]+)\?=$/iD', $word, $encoded)
+                    || str_contains($encoded[2], '?')
+                    || (strtolower($encoded[1]) === 'b'
+                        ? base64_decode($encoded[2], true) === false
+                        : preg_match('/=(?![0-9a-f]{2})/i', $encoded[2]))) {
+                    throw new InvalidSender('invalid-encoding');
+                }
+            }
             $name = @iconv_mime_decode($name, ICONV_MIME_DECODE_STRICT, 'UTF-8');
             if ($name === false || $name === '' || str_contains($name, '=?')) {
                 throw new InvalidSender('invalid-encoding');

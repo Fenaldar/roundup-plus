@@ -56,6 +56,10 @@ foreach ([
     'multiple' => 'From: A <a@example.de>, B <b@example.test>',
     'injection' => "From: a@example.de\r\n\r\nFrom: b@example.test",
     'encoded' => 'From: =?UTF-8?B?broken <a@example.de>',
+    'bad-base64' => 'From: =?UTF-8?B?%%%?= <a@example.de>',
+    'bad-quoted-printable' => 'From: =?UTF-8?Q?bad=Z0?= <a@example.de>',
+    'numeric-host' => 'From: a@127.0.0.1',
+    'trailing' => 'From: Person <a@example.de> b@other.test',
     'invalid' => 'From: A <a@example..de>',
     'control' => "From: a@\0example.de",
     'missing' => 'From:',
@@ -113,6 +117,8 @@ foreach ($order as $i => $key) {
         && $decision->action === ($i < 3 ? Action::Spam : Action::Inbox), "priority $key");
 }
 $fake->calls = [];
+$quoted = $parser->parse('From: "DHL Kundenservice (probe@dhl.marken.rp2.test)" <' . fixture(98) . ">\r\n\r\n");
+verify($quoted->domain === 'fremd.rp2.test' && str_starts_with($quoted->display, 'DHL '), 'RP2-098 actual domain');
 verify($injected->evaluate($all, "From: invalid\r\n\r\n")->action === Action::Review && !$fake->calls,
     'invalid sender before plugins');
 verify($engine->evaluate($all, $header)->reason === 'unavailable-local-blacklist', 'missing matcher');

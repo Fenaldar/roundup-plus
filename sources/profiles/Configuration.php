@@ -182,13 +182,19 @@ final class Loader
     {
         $all = self::sections($text);
         $central = $this->lists($all['central'][''] ?? [], 'central');
-        $brands = $profiles = $mailboxes = $plans = [];
+        $names = $brands = $profiles = $mailboxes = $plans = [];
         foreach ($all['brand'] ?? [] as $id => $section) {
             $name = $section['name'] ?? null;
             $hosts = $this->entries($section['hosts'] ?? null, "brand $id hosts", true);
-            if (!is_string($name) || trim($name) === '' || preg_match('/\p{C}/u', $name) || !$hosts) {
+            if (!is_string($name) || trim($name) === '' || trim($name) !== $name || strlen($name) > 256
+                || preg_match('/\p{C}/u', $name) || !$hosts) {
                 throw new ConfigError("Brand $id requires a name and hosts");
             }
+            $key = strtolower(trim($name));
+            if (isset($names[$key])) {
+                throw new ConfigError("Brand $id repeats a display name");
+            }
+            $names[$key] = true;
             $brands[$id] = compact('name', 'hosts');
         }
         foreach ($all['profile'] as $id => $section) {
