@@ -59,6 +59,8 @@ class Server:
                     next_uid = 31 + int(bool(self.dest)) * (2 if self.fault == "duplicate" else 1)
                     send(f"* OK [UIDNEXT {13 if inbox else next_uid}] next")
                     send("* OK [HIGHESTMODSEQ 99] seq")
+                    if self.fault == "nomodseq":
+                        send("* OK [NOMODSEQ] disabled")
                     if inbox:
                         ok = f"{tag} OK [READ-WRITE] selected"
                 elif cmd == "UID SEARCH UNDELETED":
@@ -96,8 +98,15 @@ class Server:
                         if self.fault == "bad-flags":
                             flags += r" \Seen"
                     size = len(RAW) if inbox else len(raw)
-                    send(f"* {2 if inbox else 1} FETCH (UID {uid} FLAGS ({flags}) "
-                         f"MODSEQ ({21 if self.deleted else 20}) INTERNALDATE {DATE} "
+                    if self.fault == "oversized":
+                        send("* 2 FETCH (UID 12 BODY[HEADER] {999999999}")
+                        return
+                    extra = "UID 13 " if self.fault == "duplicate-field" else ""
+                    if self.fault == "overflow":
+                        extra = "MODSEQ (18446744073709551616) "
+                    seq = (22 if self.fault == "reflag" else 21) if self.deleted else 20
+                    send(f"* {2 if inbox else 1} FETCH (UID {uid} {extra}FLAGS ({flags}) "
+                         f"MODSEQ ({seq}) INTERNALDATE {DATE} "
                          f"RFC822.SIZE {size} BODY[{part}] {{{len(raw)}}}")
                     client.sendall(raw + b")\r\n")
                 elif cmd.startswith("APPEND "):
@@ -124,13 +133,17 @@ class Server:
                     self.dest = RAW
                     self.writes += 1
                     ok = f"{tag} OK [COPYUID 22 12 31] done"
-                elif cmd == r"UID STORE 12 (UNCHANGEDSINCE 20) +FLAGS.SILENT (\Deleted)":
+                elif cmd == r"UID STORE 12 (UNCHANGEDSINCE 20) +FLAGS (\Deleted)":
                     assert inbox and self.dest and self.source
                     self.stores += 1
-                    if self.fault == "modified":
+                    if self.fault == "external-delete":
+                        self.deleted = True
+                        ok = f"{tag} OK [MODIFIED 12] conflict"
+                    elif self.fault == "modified":
                         ok = f"{tag} OK [MODIFIED 12] conflict"
                     else:
                         self.deleted = True
+                        send(r"* 2 FETCH (MODSEQ (21) UID 12 FLAGS (\Flagged custom \Deleted))")
                         if self.fault == "lost-store":
                             return
                 elif cmd == "UID EXPUNGE 12":
@@ -190,22 +203,24 @@ def test(home, listener, pool):
         run(Server("", spam, seen, junk), True)
     for fault in ["uidplus", "condstore", "reject", "bad-body", "bad-flags", "changed",
                   "source-reset", "dest-reset", "modified", "lost-append", "expunge", "noop",
-                  "lost-expunge", "duplicate", "vanished", "lost-store"]:
+                  "lost-expunge", "duplicate", "vanished", "lost-store", "external-delete", "reflag",
+                  "nomodseq", "duplicate-field", "overflow", "oversized"]:
         state.unlink(missing_ok=True)
         server = Server(fault)
         run(server, False)
         if fault in ("uidplus", "condstore", "reject"):
             assert not server.writes
-        if fault not in ("expunge", "noop", "lost-expunge", "lost-store"):
+        if fault not in ("expunge", "noop", "lost-expunge", "lost-store", "external-delete", "reflag"):
             assert not server.expunges and not server.deleted
-        if fault in ("duplicate", "vanished"):
+        if fault in ("duplicate", "vanished", "lost-store", "lost-append", "external-delete", "reflag"):
             run(server, False)
-            assert server.writes == 1 and not server.stores
-        if fault in ("lost-append", "lost-store", "expunge", "noop", "lost-expunge", "reject", "bad-body"):
+            assert server.writes == 1 and not server.expunges
+            assert server.stores == int(fault in ("external-delete", "lost-store", "reflag"))
+        if fault in ("expunge", "noop", "lost-expunge", "reject", "bad-body"):
             server.fault = ""
             run(server, True)
             assert server.stores == 1
-    print("20 TLS move scenarios passed, with seven successful retries and two blocked retries")
+    print("26 TLS move scenarios passed, with five successful retries and six blocked retries")
 
 
 if __name__ == "__main__":

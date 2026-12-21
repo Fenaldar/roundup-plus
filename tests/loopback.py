@@ -1,5 +1,6 @@
 """Exercise the native PHP extension against a disposable loopback TLS server."""
 
+import json
 import os
 import re
 from pathlib import Path
@@ -101,7 +102,11 @@ def test(home, listener, worker):
             env=dict(os.environ, ROUNDUP_HOME=str(home), SSL_CERT_FILE=str(cert)))
         commands = future.result()
         assert run.returncode == int(reject), run.stderr
-        assert (home / "roundup.data").exists() == (not dry and not reject)
+        assert (home / "roundup.data").exists() == (not dry)
+        if reject:
+            saved = json.loads((home / "roundup.data").read_text())
+            cursor = next(iter(saved.values()))
+            assert cursor["uid"] == 0 and cursor["pending"]["copy"]
         assert not any("EXPUNGE" in cmd or "DELETED" in cmd for cmd in commands)
         assert any("BODY.PEEK[TEXT]" in cmd for cmd in commands)
         writes = [cmd for cmd in commands if "STORE" in cmd or "COPY" in cmd or "APPEND" in cmd]

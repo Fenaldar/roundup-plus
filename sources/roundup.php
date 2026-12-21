@@ -125,7 +125,17 @@ function firstMatch(array $rules, string $message): ?array
     return null;
 }
 
-function message_decode_plain($message, $depth = 0) {
+function checkMessageSize(int $bytes, bool $header = false): void
+{
+    $limit = ini_parse_quantity(ini_get('memory_limit'));
+    check($bytes >= 0 && $bytes <= ($header ? 262144 : 33554432)
+        && ($limit < 0 || $bytes <= intdiv($limit - memory_get_usage(true) - 4194304, 8)),
+        'Message exceeds safe processing budget');
+}
+
+function message_decode_plain($message, $depth = 0, &$remaining = null) {
+    $remaining ??= 512;
+    check(--$remaining >= 0, 'Too many MIME parts');
     check($depth < 32, "MIME nesting too deep");
 
     $head = "";
@@ -151,16 +161,17 @@ function message_decode_plain($message, $depth = 0) {
 
     $boundary = preg_match("/^Content-Type:\s*multipart.*\bboundary\s*=\s*\"(.*?)\".*$/im", $head, $match) ? $match[1] : FALSE;
     if ($boundary) {
-        $parts = preg_split("/(^|\n)--" . preg_quote($boundary, "/") . "\s*\n/", $body);
+        $parts = preg_split("/(^|\n)--" . preg_quote($boundary, "/") . "[ \\t]*\n/", $body, 514);
+        check($parts !== false && count($parts) <= 513, 'Invalid or excessive MIME parts');
         if ($parts && count($parts)) {
             $message = "";
             foreach ($parts as $part) {
                 $part = trim($part);
                 if (!$part)
                     continue;
-                $message = trim("$message\r\n\r\n--$boundary\r\n\r\n" . message_decode_plain($part, $depth + 1));
+                $message .= "\r\n\r\n--$boundary\r\n\r\n" . message_decode_plain($part, $depth + 1, $remaining);
             }
-            return trim("$head\r\n\r\n$message");
+            return trim("$head\r\n\r\n" . trim($message));
         }
     }
 
@@ -194,18 +205,22 @@ function message_decode_plain($message, $depth = 0) {
 function account(string $line): array
 {
     $parts = preg_split('/\s+/', trim($line), 3);
+    check(!preg_match('/[\x00-\x1f\x7f]/', $line)
+        && preg_match('~^imaps?://[a-z0-9.-]+(?::[0-9]{1,5})?(?:/[^?#]*)?$~iD', $parts[0]),
+        'Use endpoint followed by separate credentials');
     $url = parse_url($parts[0]);
     $scheme = strtolower($url['scheme'] ?? '');
     $host = strtolower($url['host'] ?? '');
     check(in_array($scheme, ['imap', 'imaps'], true)
         && preg_match('/^[a-z0-9][a-z0-9.-]*$/', $host) === 1, 'Invalid IMAP endpoint');
     $port = $url['port'] ?? ($scheme === 'imaps' ? 993 : 143);
+    check($port > 0, 'Invalid IMAP port');
     $security = $scheme === 'imaps' ? 'ssl' : 'tls';
     $prefix = trim($url['path'] ?? '', '/');
     $prefix = $prefix === '' ? '' : folder($prefix) . '.';
     $server = '{' . "$host:$port/imap/$security/validate-cert}" . $prefix;
-    $user = $parts[1] ?? $url['user'] ?? '';
-    $password = $parts[2] ?? $url['pass'] ?? '';
+    $user = $parts[1] ?? '';
+    $password = $parts[2] ?? '';
     check($user !== '' && $password !== '', 'Missing account credentials');
     return compact('server', 'prefix', 'user', 'password', 'host', 'port', 'scheme');
 }
@@ -229,6 +244,7 @@ function spamMessage(string $raw): string
         'Missing message separator');
     [$separator, $end] = $match[0];
     $eol = $separator === "\n\n" ? "\n" : "\r\n";
+    check($end <= 262144, 'Header too large');
     $lines = [];
     $found = $skip = false;
     foreach (explode($eol, substr($raw, 0, $end)) as $line) {
@@ -299,9 +315,15 @@ final class Mailbox
         $c = $this->connection;
         $size = $this->overview($uid)->size;
         $head = request('header', fn() => imap_fetchheader($c, $uid, FT_UID));
+        checkMessageSize(strlen($head), true);
+        if ($size < $limit) {
+            checkMessageSize($size);
+        }
         $body = $size < $limit
             ? request('body', fn() => imap_body($c, $uid, FT_UID | FT_PEEK))
             : "OVERSIZE $size";
+        check($size >= strlen($head) && ($size >= $limit || strlen($head) + strlen($body) === $size),
+            'Incomplete message for filtering');
         return filterView($head, $body);
     }
 
@@ -337,6 +359,7 @@ final class Mailbox
             $flags[] = '$Junk';
         }
         // Never serialize the decoded filtering view or its OVERSIZE placeholder.
+        checkMessageSize($row->size);
         $head = request('header', fn() => imap_fetchheader($c, $uid, FT_UID));
         $body = request('body', fn() => imap_body($c, $uid, FT_UID | FT_PEEK));
         check(strlen($head) + strlen($body) === $row->size
@@ -367,6 +390,8 @@ function processMailbox(object $box, array $rules, array $options, array &$state
 {
     [$validity, $messages] = $box->snapshot();
     $cursor = $state[$key] ?? [];
+    check($options['dry'] || !$cursor || $cursor['validity'] === $validity,
+        'UIDVALIDITY changed, review before rescanning');
     $last = ($cursor['validity'] ?? null) === $validity ? $cursor['uid'] : 0;
     $commit = static function (int $uid, ?array $pending = null) use (&$state, $key, $validity, $save) {
         $next = $state;
@@ -380,6 +405,7 @@ function processMailbox(object $box, array $rules, array $options, array &$state
         $state = $next;
     };
     if (isset($cursor['pending']) && !$options['dry']) {
+        check(!isset($cursor['pending']['copy']), 'Unconfirmed copy requires manual review');
         check($options['move'] && $cursor['validity'] === $validity, 'Pending move requires original UIDVALIDITY and move mode');
         $pending = $cursor['pending'];
         $box->resume($pending, $options, $rules, fn($p) => $commit($last, $p));
@@ -407,6 +433,8 @@ function processMailbox(object $box, array $rules, array $options, array &$state
                 if ($mark) {
                     $box->junk($uid);
                 }
+                // ext-imap cannot distinguish a lost acknowledgement from refusal.
+                $commit($last, ['copy' => true, 'source' => $uid, 'target' => $rule['target']]);
                 if ($append) {
                     $box->appendSpam($uid, $rule['target'], $mark);
                 } else {
@@ -435,13 +463,18 @@ function flag(array $common, string $key, bool $default): bool
 
 function options(array $common): array
 {
+    check(!array_diff(array_keys($common), ['DRY_RUN', 'MOVE_MESSAGES', 'MARK_JUNK',
+        'MARK_SPAM_HEADER', 'JUNK_TARGET', 'OVERSIZE']), 'Unknown configuration option');
     $dry = flag($common, 'DRY_RUN', true);
     $move = flag($common, 'MOVE_MESSAGES', false);
     $target = $common['JUNK_TARGET'] ?? '/Spam';
+    check(str_starts_with($target, '/'), 'Invalid junk target');
+    folder($target);
     $junk = flag($common, 'MARK_JUNK', false) ? folder($target) : null;
     $spam = flag($common, 'MARK_SPAM_HEADER', false) ? folder($target) : null;
     check(preg_match('/^(\d+)\s*([KM]?)$/i', $common['OVERSIZE'] ?? '4096K', $m) === 1,
         'Invalid size limit');
+    check(strlen($m[1]) <= 10, 'Size limit overflow');
     $limit = (int)$m[1] * ['' => 1, 'K' => 1024, 'M' => 1048576][strtoupper($m[2])];
     check(is_int($limit), 'Size limit overflow');
     return compact('dry', 'junk', 'spam', 'limit', 'move');
@@ -449,7 +482,7 @@ function options(array $common): array
 
 function privateFile(string $path): string
 {
-    check(!is_link($path) && is_file($path) && (fileperms($path) & 0077) === 0,
+    check(!is_link($path) && is_file($path) && stat($path)['nlink'] === 1 && (fileperms($path) & 0077) === 0,
         'Expected private regular file (0600)');
     $data = file_get_contents($path);
     check($data !== false, 'Private file read failed');
@@ -462,8 +495,16 @@ function saveState(string $path, array $state): void
     $tmp = tempnam(dirname($path), '.roundup-');
     check($tmp !== false, 'Cannot create checkpoint');
     try {
-        check(dirname($tmp) === dirname($path) && file_put_contents($tmp, $json) === strlen($json)
-            && rename($tmp, $path), 'Checkpoint failed');
+        check(dirname($tmp) === dirname($path) && chmod($tmp, 0600), 'Unsafe checkpoint path');
+        $file = fopen($tmp, 'wb');
+        check($file !== false, 'Checkpoint open failed');
+        try {
+            check(fwrite($file, $json) === strlen($json) && fflush($file) && fsync($file),
+                'Checkpoint write failed');
+        } finally {
+            fclose($file);
+        }
+        check(rename($tmp, $path), 'Checkpoint replacement failed');
     } finally {
         if (is_file($tmp)) {
             unlink($tmp);
@@ -478,12 +519,21 @@ function loadState(string $path): array
     }
     $state = json_decode(privateFile($path), true);
     check(is_array($state), 'Invalid checkpoint');
-    foreach ($state as $cursor) {
+    foreach ($state as $key => $cursor) {
+        check(preg_match('/^[a-f0-9]{64}$/D', (string)$key) && is_array($cursor)
+            && !array_diff(array_keys($cursor), ['validity', 'uid', 'pending'])
+            && (!array_key_exists('pending', $cursor) || is_array($cursor['pending'])), 'Invalid checkpoint key');
         foreach (['validity', 'uid'] as $field) {
             $minimum = $field === 'uid' && isset($cursor['pending']) ? 0 : 1;
-            check(is_int($cursor[$field] ?? null) && $cursor[$field] >= $minimum, 'Invalid checkpoint entry');
+            check(is_int($cursor[$field] ?? null) && $cursor[$field] <= 4294967295 && $cursor[$field] >= $minimum, 'Invalid checkpoint entry');
         }
         if (isset($cursor['pending'])) {
+            $p = $cursor['pending'];
+            if (isset($p['copy'])) {
+                check($p['copy'] === true && is_int($p['source'] ?? null) && $p['source'] > $cursor['uid']
+                    && is_string($p['target'] ?? null), 'Invalid pending copy');
+                continue;
+            }
             validatePending($cursor['pending'], $cursor['uid']);
         }
     }
@@ -495,14 +545,14 @@ function validateRoutes(array $groups): void
 {
     $routes = [];
     foreach ($groups as [$account, $sources]) {
-        $id = serialize([$account['server'], $account['user']]);
+        $id = serialize([$account['host'], $account['user']]);
         foreach ($sources as $source => $filters) {
-            $name = strtolower((string)$source);
+            $name = strtolower($account['prefix'] . $source);
             check(!isset($routes[$id][$name]), 'Duplicate mailbox source');
             $routes[$id][$name] = [];
             foreach ($filters as $rule) {
                 if ($rule['target'] !== null) {
-                    $routes[$id][$name][] = strtolower($rule['target']);
+                    $routes[$id][$name][] = strtolower($account['prefix'] . $rule['target']);
                 }
             }
         }
@@ -530,13 +580,32 @@ function visitRoute(array $graph, string|int $source, array &$done): void
 
 function runRoundup(string $dir, callable $open): int
 {
-    check(is_dir($dir) && (fileperms($dir) & 0077) === 0, 'Use a private directory (0700)');
+    check(!is_link($dir) && is_dir($dir) && (fileperms($dir) & 0077) === 0, 'Use a private directory (0700)');
     // A directory lock survives atomic state replacement and creates no dry-run files.
     $lock = fopen($dir, 'r');
     check($lock !== false && flock($lock, LOCK_EX | LOCK_NB), 'Cannot lock private directory');
     try {
         $base = realpath($dir) . '/roundup';
-        $ini = parse_ini_string(privateFile("$base.ini"), true, INI_SCANNER_RAW);
+        $config = privateFile("$base.ini");
+        $seen = [];
+        $section = '';
+        foreach (preg_split('/\R/', $config) as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === ';') {
+                continue;
+            }
+            if (preg_match('/^\[(ACCOUNT|COMMON)\]\s*(?:;.*)?$/iD', $line, $match)) {
+                $section = strtoupper($match[1]);
+                check(!isset($seen[$section]), 'Repeated configuration section');
+                $seen[$section] = [];
+                continue;
+            }
+            check($section && preg_match('/^([\w-]+)\s*=/', $line, $match), 'Invalid configuration line');
+            $name = strtoupper($match[1]);
+            check(!isset($seen[$section][$name]), 'Repeated configuration option');
+            $seen[$section][$name] = true;
+        }
+        $ini = parse_ini_string($config, true, INI_SCANNER_RAW);
         check(is_array($ini), 'Invalid configuration');
         $ini = array_change_key_case($ini, CASE_UPPER);
         $options = options(array_change_key_case($ini['COMMON'] ?? [], CASE_UPPER));
@@ -552,6 +621,17 @@ function runRoundup(string $dir, callable $open): int
             $groups[$alias] = [account($accounts[$alias]), $sources];
         }
         validateRoutes($groups);
+        if (!$options['dry']) {
+            $active = [];
+            foreach ($groups as [$account, $sources]) {
+                foreach (array_keys($sources) as $source) {
+                    $active[hash('sha256', serialize([$account['server'], $account['user'], $source]))] = true;
+                }
+            }
+            foreach (array_diff_key($state, $active) as $cursor) {
+                check(!isset($cursor['pending']), 'Restore missing source for pending operation');
+            }
+        }
         foreach ($groups as [$account, $sources]) {
             foreach ($sources as $source => $filters) {
                 try {

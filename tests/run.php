@@ -69,6 +69,16 @@ class Fixture
     }
 }
 
+rejects(fn() => options(['MOVE_MESSAGE' => 'yes']));
+rejects(fn() => options(['OVERSIZE' => str_repeat('9', 30)]));
+rejects(fn() => account('imaps://host.invalid:0 fixture placeholder'));
+rejects(fn() => account('imaps://host.invalid?x fixture placeholder'));
+rejects(fn() => uidNumber('4294967296'));
+rejects(fn() => sequenceNumber('18446744073709551615'));
+rejects(fn() => checkMessageSize(33554433));
+rejects(fn() => checkMessageSize(262145, true));
+rejects(fn() => message_decode_plain("Content-Type: multipart/mixed; boundary=\"x\"\n\n" . str_repeat("--x\nA: b\n\ntext\n", 520)));
+rejects(fn() => spamMessage("A: b\nSubject: test\r\n\r\nbody"));
 $values = ['A' => true, 'B' => false, 'C' => false];
 expect((new Expression('a || b && c'))->matches($values));
 expect(!(new Expression('(A || B) && C'))->matches($values));
@@ -129,7 +139,7 @@ foreach ([false, true] as $keyword) {
         processMailbox($box, $routes, $live, $state, 'key', $save);
         $write = $header ? 'append 12 Other' . ($keyword ? ' marked' : '') : 'copy 12 Other';
         expect($box->events === array_merge(['read 7', 'read 12'], $keyword ? ['junk 12'] : [],
-            [$write, 'read 19']) && $saved === [7, 12, 19]);
+            [$write, 'read 19']) && $saved === [7, 7, 12, 19]);
     }
 }
 $state = $saved = [];
@@ -139,11 +149,14 @@ try {
     processMailbox($box, $routes, $live, $state, 'key', $save);
     expect(false);
 } catch (Failure $failure) {
-    expect($saved === [7] && $state['key']['uid'] === 7 && !in_array('read 19', $box->events, true));
+    expect($saved === [7, 7] && $state['key']['uid'] === 7 && !in_array('read 19', $box->events, true));
 }
 $box->fail = '';
+rejects(fn() => processMailbox($box, $routes, $live, $state, 'key', $save));
+expect(count(array_keys($box->events, 'append 12 Other marked')) === 1);
+unset($state['key']['pending']); // Simulate operator reconciliation.
 processMailbox($box, $routes, $live, $state, 'key', $save);
-expect($saved === [7, 12, 19]);
+expect($saved === [7, 7, 7, 12, 19]);
 $state = [];
 $box->events = [];
 processMailbox($box, $routes, options(['DRY_RUN' => 'false', 'MARK_SPAM_HEADER' => 'true']),
@@ -222,6 +235,11 @@ try {
     }
     $box->events = [];
     $box->fail = '';
+    expect(runRoundup($dir, $open) === 1 && $box->events === ['close']);
+    $prior = loadState($data);
+    unset($prior[array_key_first($prior)]['pending']);
+    saveState($data, $prior);
+    $box->events = [];
     expect(runRoundup($dir, $open) === 0);
     expect($box->events === ['read 12', 'junk 12', 'copy 12 Spam', 'read 19', 'close']);
     expect((fileperms($data) & 0777) === 0600);
@@ -232,7 +250,12 @@ try {
     $before = privateFile($data);
     expect(runRoundup($dir, $open) === 0 && privateFile($data) === $before);
     expect(in_array('read 7', $box->events, true));
-    file_put_contents($ini, $config . "DRY_RUN=false\nMARK_JUNK=false\n");
+    file_put_contents($ini, $config . "DRY_RUN=false\n");
+    expect(runRoundup($dir, $open) === 1 && privateFile($data) === $before);
+    --$box->validity;
+    file_put_contents($ini, $config . "dry_run=true\nDRY_RUN=false\n");
+    rejects(fn() => runRoundup($dir, $open));
+    file_put_contents($ini, str_replace('MARK_JUNK=true', 'MARK_JUNK=false', $config) . "DRY_RUN=false\n");
     file_put_contents($filter, $text . "\n\n" . str_replace('/INBOX', '/Other', $text));
     $box->events = [];
     expect(runRoundup($dir, $open) === 0 && count(loadState($data)) === 2);

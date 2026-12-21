@@ -4,6 +4,19 @@ declare(strict_types=1);
 // Live moves need tagged UIDPLUS results and conditional STORE, unavailable in ext-imap.
 final class StorageRejected extends RuntimeException {}
 
+function uidNumber(string $value): int
+{
+    check((string)(int)$value === $value && (int)$value > 0 && (int)$value <= 4294967295,
+        'Invalid IMAP UID metadata');
+    return (int)$value;
+}
+
+function sequenceNumber(string $value): int
+{
+    check((string)(int)$value === $value && (int)$value > 0, 'Unsupported modification sequence');
+    return (int)$value;
+}
+
 final class MoveConnection
 {
     private $stream;
@@ -87,8 +100,12 @@ final class MoveConnection
         $tag = 'R' . ++$this->serial;
         $this->write("$tag $command\r\n");
         $lines = $literals = [];
+        $budget = 8388608;
         while (true) {
             $line = $this->line();
+            $budget -= strlen($line);
+            check($budget >= 0 && count($lines) < 10000 && strpbrk($line, "\r\0") === false,
+                'Invalid or excessive IMAP response');
             if (str_starts_with($line, '+')) {
                 check($send !== null, 'Unexpected IMAP continuation');
                 $this->write($send);
@@ -99,7 +116,9 @@ final class MoveConnection
             if (preg_match('/\{(\d+)\}$/', $line, $m)) {
                 check(preg_match('/^\* \d+ FETCH \(.*BODY\[(?:HEADER)?\] \{\d+\}$/i', $line) === 1,
                     'Unsupported move literal');
+                check(!$literals && str_starts_with($command, 'UID FETCH '), 'Unexpected literal');
                 $length = (int)$m[1];
+                checkMessageSize($length, str_contains($command, '[HEADER]'));
                 $bytes = '';
                 while (strlen($bytes) < $length) {
                     $chunk = fread($this->stream, min(65536, $length - strlen($bytes)));
@@ -112,14 +131,17 @@ final class MoveConnection
                 $line .= $tail;
             }
             check(!preg_match('/^\* (BYE|NO|BAD)\b/i', $line), 'IMAP move session refused');
+            check(!preg_match('/^\S+ OK \[(?:NOMODSEQ|MODIFIED|READ-ONLY)\b/i', $line)
+                || (str_starts_with($command, 'EXAMINE ') && stripos($line, ' OK [READ-ONLY]') !== false),
+                'Conflicting IMAP status');
             if (preg_match('/^\S+ OK \[UIDVALIDITY (\d+)\]/i', $line, $m)) {
-                check(!$this->validity || $this->validity === (int)$m[1], 'UIDVALIDITY changed during move');
+                check($this->validity ? $this->validity === uidNumber($m[1]) : str_starts_with($line, '* '), 'UIDVALIDITY changed during move');
             }
             if (str_starts_with($line, "$tag ")) {
-                if ($storage && preg_match("/^$tag (NO|BAD)\\b/i", $line)) {
+                if ($storage && preg_match("/^$tag (NO|BAD) /i", $line)) {
                     throw new StorageRejected();
                 }
-                check($send === null && preg_match("/^$tag OK\\b/i", $line)
+                check($send === null && preg_match("/^$tag OK /i", $line)
                     && !preg_match('/ OK \[MODIFIED\b/i', $line), 'IMAP move rejected or source changed');
                 return [$lines, $line, $literals];
             }
@@ -137,14 +159,14 @@ final class MoveConnection
             if (preg_match('/^\* OK \[(UIDVALIDITY|UIDNEXT|HIGHESTMODSEQ) (\d+)\]/i', $line, $m)) {
                 $key = strtoupper($m[1]);
                 check(!isset($codes[$key]), 'Conflicting mailbox metadata');
-                $codes[$key] = (int)$m[2];
+                $codes[$key] = $key === 'HIGHESTMODSEQ' ? sequenceNumber($m[2]) : uidNumber($m[2]);
             }
         }
         $this->validity = $codes['UIDVALIDITY'] ?? 0;
         check($this->validity > 0 && ($expected === null || $this->validity === $expected),
             'Move UIDVALIDITY mismatch');
         check(($codes['UIDNEXT'] ?? 0) > 0, 'Missing UIDNEXT');
-        check(!$source || (($codes['HIGHESTMODSEQ'] ?? 0) > 0 && stripos($ok, '[READ-WRITE]') !== false),
+        check(!$source || (($codes['HIGHESTMODSEQ'] ?? 0) > 0 && preg_match('/^\S+ OK \[READ-WRITE\]/i', $ok)),
             'Move needs writable source with persistent CONDSTORE');
         return [$this->validity, $codes['UIDNEXT']];
     }
@@ -156,12 +178,34 @@ final class MoveConnection
         foreach ($lines as $line) {
             if (preg_match('/^\* SEARCH((?: [1-9]\d*)*)$/i', $line, $m)) {
                 check($ids === null, 'Conflicting UID search');
-                $ids = $m[1] === '' ? [] : array_map('intval', explode(' ', trim($m[1])));
+                $ids = $m[1] === '' ? [] : array_map('uidNumber', explode(' ', trim($m[1])));
             }
         }
         check($ids !== null && count(array_unique($ids)) === count($ids), 'Invalid UID search');
         sort($ids, SORT_NUMERIC);
         return $ids;
+    }
+
+    // Consume every field once. Keywords inside FLAGS are never metadata.
+    private static function fields(string $line): array
+    {
+        check(preg_match('/^\* [1-9]\d* FETCH \((.*)\)$/iD', $line, $match) === 1, 'Invalid FETCH');
+        $rest = $match[1];
+        $fields = [];
+        while ($rest !== '') {
+            check(preg_match('/^([A-Z0-9.\[\]]+) (\([^()]*\)|"[^"]*"|\d+|\{\d+\})(?: |$)/iD', $rest, $m)
+                && count($fields) < 6, 'Unsupported FETCH data');
+            $key = strtoupper($m[1]);
+            check(!isset($fields[$key]), 'Duplicate FETCH field');
+            $fields[$key] = $m[2];
+            $rest = substr($rest, strlen($m[0]));
+        }
+        check(preg_match('/^\(([1-9]\d*)\)$/D', $fields['MODSEQ'] ?? '', $seq)
+            && preg_match('/^\(([^()]*)\)$/D', $fields['FLAGS'] ?? '', $flags), 'Missing flags or MODSEQ');
+        sequenceNumber($seq[1]);
+        $fields['MODSEQ'] = $seq[1];
+        $fields['FLAGS'] = $flags[1];
+        return $fields;
     }
 
     public function fetch(int $uid, bool $header = false): array
@@ -172,15 +216,15 @@ final class MoveConnection
         $index = array_key_first($literals);
         $line = $lines[$index];
         $raw = $literals[$index];
-        check(preg_match('/\bUID (\d+)\b/i', $line, $id) && (int)$id[1] === $uid
-            && preg_match('/\bFLAGS \(([^()]*)\)/i', $line, $flags)
-            && preg_match('/\bMODSEQ \(([1-9]\d*)\)/i', $line, $seq)
-            && preg_match('/\bINTERNALDATE "([ 0-3]\d-[a-z]{3}-\d{4} \d\d:\d\d:\d\d [+-]\d{4})"/i', $line, $date)
-            && preg_match('/\bRFC822\.SIZE (\d+)/i', $line, $size)
-            && stripos($line, "BODY[$part] {" . strlen($raw) . '}') !== false
-            && ($header || strlen($raw) === (int)$size[1]), 'Incomplete move metadata');
+        $fields = self::fields($line);
+        $size = uidNumber($fields['RFC822.SIZE'] ?? '');
+        check(($fields['UID'] ?? '') === (string)$uid
+            && preg_match('/^"([ 0-3]\d-[a-z]{3}-\d{4} \d\d:\d\d:\d\d [+-]\d{4})"$/iD',
+                $fields['INTERNALDATE'] ?? '', $date)
+            && ($fields["BODY[$part]"] ?? '') === '{' . strlen($raw) . '}'
+            && ($header ? strlen($raw) <= $size : strlen($raw) === $size), 'Incomplete move metadata');
         $names = [];
-        foreach (explode(' ', strtolower($flags[1])) as $flag) {
+        foreach (explode(' ', strtolower($fields['FLAGS'])) as $flag) {
             if ($flag === '' || $flag === '\\recent') {
                 continue;
             }
@@ -188,7 +232,7 @@ final class MoveConnection
             $names[] = $flag;
         }
         sort($names);
-        return ['raw' => $raw, 'flags' => $names, 'seq' => $seq[1], 'date' => $date[1], 'size' => (int)$size[1]];
+        return ['raw' => $raw, 'flags' => $names, 'seq' => $fields['MODSEQ'], 'date' => $date[1], 'size' => $size];
     }
 
     public function store(int $uid, string $target, array $message, bool $append, int $validity): int
@@ -206,12 +250,24 @@ final class MoveConnection
         }
         check(preg_match("/^\\S+ OK \\[$code ([1-9]\\d*)\\]/i", $ok, $m) === 1,
             'Missing or inconsistent destination UID mapping');
-        return (int)$m[1];
+        return uidNumber($m[1]);
     }
 
-    public function markDeleted(int $uid, string $seq): void
+    public function markDeleted(int $uid, string $seq): string
     {
-        $this->command("UID STORE $uid (UNCHANGEDSINCE $seq) +FLAGS.SILENT (\\Deleted)");
+        [$lines] = $this->command("UID STORE $uid (UNCHANGEDSINCE $seq) +FLAGS (\\Deleted)");
+        $updated = null;
+        foreach ($lines as $line) {
+            if (preg_match('/^\* \d+ FETCH /i', $line)) {
+                $fields = self::fields($line);
+                check($updated === null && ($fields['UID'] ?? '') === (string)$uid
+                    && in_array('\\deleted', explode(' ', strtolower($fields['FLAGS'])), true)
+                    && sequenceNumber($fields['MODSEQ']) > sequenceNumber($seq), 'Conflicting STORE result');
+                $updated = $fields['MODSEQ'];
+            }
+        }
+        check($updated !== null, 'Unconfirmed deletion flag');
+        return $updated;
     }
 
     public function remove(int $uid): void
@@ -223,11 +279,16 @@ final class MoveConnection
 function validatePending(array $p, int $last): void
 {
     foreach (['source', 'validity', 'next'] as $key) {
-        check(is_int($p[$key] ?? null) && $p[$key] > 0, 'Invalid pending UID metadata');
+        check(is_int($p[$key] ?? null) && $p[$key] > 0 && $p[$key] <= 4294967295, 'Invalid pending UID metadata');
+    }
+    check(is_string($p['seq'] ?? null), 'Invalid pending sequence');
+    sequenceNumber($p['seq']);
+    if (isset($p['marked'])) {
+        check($p['removing'] && sequenceNumber($p['marked']) > sequenceNumber($p['seq']), 'Invalid removal sequence');
     }
     check($p['source'] > $last && is_string($p['target'] ?? null)
         && is_string($p['seq'] ?? null) && preg_match('/^[1-9]\d*$/D', $p['seq'])
-        && is_int($p['dest'] ?? null) && ($p['dest'] === 0 || $p['dest'] >= $p['next'])
+        && is_int($p['dest'] ?? null) && $p['dest'] <= 4294967295 && ($p['dest'] === 0 || $p['dest'] >= $p['next'])
         && is_bool($p['removing'] ?? null) && (!$p['removing'] || $p['dest'])
         && is_bool($p['spam'] ?? null) && is_bool($p['junk'] ?? null), 'Invalid pending move');
     foreach (['original', 'expected'] as $key) {
@@ -342,25 +403,12 @@ final class MoveMailbox
             && $p['spam'] === ($options['spam'] === $p['target'])
             && $p['junk'] === ($options['junk'] === $p['target']), 'Pending move configuration changed');
 
-        if (!$p['dest']) {
-            // No tagged mapping survived. Never replay a possibly committed write.
-            [, $end] = $this->imap->select($this->account['prefix'] . $p['target'], false, $p['validity']);
-            check($end > $p['next'] && $end - $p['next'] <= 100, 'Ambiguous move requires destination review');
-            $matches = [];
-            foreach ($this->imap->search("UID {$p['next']}:" . ($end - 1)) as $id) {
-                check($id >= $p['next'] && $id < $end, 'Unexpected recovery UID');
-                if (self::fingerprint($this->imap->fetch($id)) === $p['expected']) {
-                    $matches[] = $id;
-                }
-            }
-            check(count($matches) === 1, 'Ambiguous move requires one exact destination match');
-            $p['dest'] = $matches[0];
-            $journal($p);
-        }
+        // Even a single identical new message could belong to another writer.
+        check($p['dest'] > 0, 'Missing destination mapping requires manual review');
         $this->destination($p);
         $found = $this->imap->search("UID $uid");
         if (!$found) {
-            check($p['removing'], 'Source disappeared before removal intent');
+            check(isset($p['marked']), 'Source disappeared without confirmed STORE');
             return;
         }
         check($found === [$uid], 'Unexpected source search');
@@ -374,13 +422,14 @@ final class MoveMailbox
             check($msg['seq'] === $p['seq'], 'Source modification sequence changed');
             $p['removing'] = true;
             $journal($p);
-            $this->imap->markDeleted($uid, $p['seq']);
+            $p['marked'] = $this->imap->markDeleted($uid, $p['seq']);
+            $journal($p);
         }
         unset($msg);
-        check($p['removing'], 'Unexpected source deletion flag');
+        check(isset($p['marked']), 'Unconfirmed deletion requires manual review');
         $this->destination($p);
         $current = $this->imap->fetch($uid);
-        check(in_array('\\deleted', $current['flags'], true), 'Source deletion flag missing');
+        check($current['seq'] === $p['marked'] && in_array('\\deleted', $current['flags'], true), 'Source deletion flag missing');
         $current['flags'] = array_values(array_diff($current['flags'], ['\\deleted']));
         check(self::fingerprint($current) === $p['original'], 'Source changed before UID EXPUNGE');
         $this->imap->remove($uid);
