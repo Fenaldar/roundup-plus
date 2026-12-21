@@ -111,6 +111,9 @@ try {
     expect($state['key']['uid'] === 7 && !in_array('read 19', $fixture->events, true));
 }
 
+$multipart = "Content-Type: multipart/mixed; boundary=\"x\"\r\n\r\n--x\r\n"
+    . "Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8=\r\n--x--\r\nignored";
+expect(str_ends_with(message_decode_plain($multipart), 'Hello'));
 $mime = "DKIM-Signature: v=1;\r\n\tb=sample\r\nContent-Type: multipart/mixed; boundary=\"part\"";
 $body = "\r\n\r\n--part\r\nContent-Type: text/plain\r\n\r\nX-Spam-Flag: NO\r\n"
     . "--part\r\nContent-Disposition: attachment; filename=a.bin\r\n"

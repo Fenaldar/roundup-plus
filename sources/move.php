@@ -131,10 +131,11 @@ final class MoveConnection
                 $line .= $tail;
             }
             check(!preg_match('/^\* (BYE|NO|BAD)\b/i', $line), 'IMAP move session refused');
-            check(!preg_match('/^\S+ OK \[(?:NOMODSEQ|MODIFIED|READ-ONLY)\b/i', $line)
-                || (str_starts_with($command, 'EXAMINE ') && stripos($line, ' OK [READ-ONLY]') !== false),
+            check(!preg_match('/^\S+ OK \[(?:NOMODSEQ|MODIFIED)\b/i', $line)
+                && (str_starts_with($command, 'EXAMINE ') || !preg_match('/^\S+ OK \[READ-ONLY\b/i', $line)),
                 'Conflicting IMAP status');
-            if (preg_match('/^\S+ OK \[UIDVALIDITY (\d+)\]/i', $line, $m)) {
+            if (preg_match('/^\S+ OK \[UIDVALIDITY\b/i', $line)) {
+                check(preg_match('/^\S+ OK \[UIDVALIDITY (\d+)\]/i', $line, $m) === 1, 'Invalid UIDVALIDITY');
                 check($this->validity ? $this->validity === uidNumber($m[1]) : str_starts_with($line, '* '), 'UIDVALIDITY changed during move');
             }
             if (str_starts_with($line, "$tag ")) {
@@ -176,7 +177,9 @@ final class MoveConnection
         [$lines] = $this->command("UID SEARCH $criteria");
         $ids = null;
         foreach ($lines as $line) {
-            if (preg_match('/^\* SEARCH((?: [1-9]\d*)*)$/i', $line, $m)) {
+            if (preg_match('/^\* SEARCH\b/i', $line)) {
+                check(preg_match('/^\* SEARCH((?: [1-9]\d*)*)$/i', $line, $m)
+                    && substr_count($line, ' ') <= 100001, 'Invalid or excessive search results');
                 check($ids === null, 'Conflicting UID search');
                 $ids = $m[1] === '' ? [] : array_map('uidNumber', explode(' ', trim($m[1])));
             }
@@ -429,10 +432,12 @@ final class MoveMailbox
         check(isset($p['marked']), 'Unconfirmed deletion requires manual review');
         $this->destination($p);
         $current = $this->imap->fetch($uid);
-        check($current['seq'] === $p['marked'] && in_array('\\deleted', $current['flags'], true), 'Source deletion flag missing');
+        check($current['seq'] === $p['marked'] && in_array('\\deleted', $current['flags'], true),
+            'Source deletion flag or sequence changed');
         $current['flags'] = array_values(array_diff($current['flags'], ['\\deleted']));
         check(self::fingerprint($current) === $p['original'], 'Source changed before UID EXPUNGE');
         $this->imap->remove($uid);
         check($this->imap->search("UID $uid") === [], 'Source removal unconfirmed');
+        $this->destination($p);
     }
 }

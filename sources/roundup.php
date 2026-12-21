@@ -138,12 +138,14 @@ function message_decode_plain($message, $depth = 0, &$remaining = null) {
     check(--$remaining >= 0, 'Too many MIME parts');
     check($depth < 32, "MIME nesting too deep");
 
+    checkMessageSize(strlen($message));
     $head = "";
     $body = "";
 
     $message = preg_replace("/(\r\n)|(\n\r)|[\r\n]/s", "\n", $message);
 
-    $parts = preg_split("/(\n\s*){2,}/s", $message, 2);
+    $parts = preg_split("/\n[ \t]*\n/", $message, 2);
+    check($parts !== false, 'Invalid MIME structure');
     if ($parts && count($parts) > 1) {
         $head = trim($parts[0]);
         $body = trim($parts[1]);
@@ -161,9 +163,12 @@ function message_decode_plain($message, $depth = 0, &$remaining = null) {
 
     $boundary = preg_match("/^Content-Type:\s*multipart.*\bboundary\s*=\s*\"(.*?)\".*$/im", $head, $match) ? $match[1] : FALSE;
     if ($boundary) {
-        $parts = preg_split("/(^|\n)--" . preg_quote($boundary, "/") . "[ \\t]*\n/", $body, 514);
+        check(strlen($boundary) <= 70, 'MIME boundary too long');
+        $delimiter = preg_quote($boundary, "/");
+        $body = preg_split("/(?:^|\n)--$delimiter--[ \t]*(?:\n|$)/", $body, 2)[0];
+        $parts = preg_split("/(^|\n)--{$delimiter}[ \t]*\n/", $body, 514);
         check($parts !== false && count($parts) <= 513, 'Invalid or excessive MIME parts');
-        if ($parts && count($parts)) {
+        if (count($parts) > 1) {
             $message = "";
             foreach ($parts as $part) {
                 $part = trim($part);
@@ -646,6 +651,10 @@ function runRoundup(string $dir, callable $open): int
                 } catch (Throwable $e) {
                     $failed = true;
                     reportFailure($e);
+                    if ($options['move'] && !$options['dry']) {
+                        // A later source could move the pending destination away.
+                        return 1;
+                    }
                 }
             }
         }
@@ -671,6 +680,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
         return true;
     });
     try {
+        check(PHP_VERSION_ID >= 80200 && PHP_INT_SIZE >= 8, 'Require 64-bit PHP 8.2 or newer');
         check(extension_loaded('imap') && extension_loaded('iconv'), 'Require IMAP and iconv');
         $result = runRoundup(getenv('ROUNDUP_HOME') ?: __DIR__,
             fn($account, $source, $dry, $move) => $move && !$dry

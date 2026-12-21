@@ -197,6 +197,28 @@ def test(home, listener, pool):
             assert ("pending" in cursor) == bool(server.dest)
             assert server.source or server.fault in ("lost-expunge", "vanished")
 
+    # Trust the issuing cert but connect with an identity absent from the SAN.
+    def wrong_name():
+        sock, _ = listener.accept()
+        try:
+            with context.wrap_socket(sock, server_side=True) as client:
+                client.settimeout(5)
+                client.sendall(b"* OK synthetic\r\n")
+                assert not client.recv(1024), "Client sent data to the wrong host"
+        except (ssl.SSLError, ConnectionResetError, BrokenPipeError):
+            pass
+
+    (home / "roundup.ini").write_text(
+        f'[COMMON]\nDRY_RUN=false\nMOVE_MESSAGES=true\n[ACCOUNT]\n'
+        f'Demo="imaps://127.0.0.1:{port} fixture placeholder"\n')
+    future = pool.submit(wrong_name)
+    result = subprocess.run((sys.argv[1:] or ["php"]) + ["sources/roundup.php"],
+                            capture_output=True, text=True, timeout=12,
+                            env=dict(os.environ, ROUNDUP_HOME=str(home), SSL_CERT_FILE=str(cert)))
+    future.result()
+    assert result.returncode == 1 and "TLS validation failed" in result.stderr
+    assert "placeholder" not in result.stderr + result.stdout and not state.exists()
+
     for spam, seen, junk in [(False, True, False), (True, False, False),
                              (True, True, True), (False, False, True)]:
         state.unlink(missing_ok=True)
@@ -220,7 +242,7 @@ def test(home, listener, pool):
             server.fault = ""
             run(server, True)
             assert server.stores == 1
-    print("26 TLS move scenarios passed, with five successful retries and six blocked retries")
+    print("27 TLS move scenarios passed, with five successful retries and six blocked retries")
 
 
 if __name__ == "__main__":
