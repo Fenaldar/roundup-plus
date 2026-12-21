@@ -1,6 +1,7 @@
 """Exercise the native PHP extension against a disposable loopback TLS server."""
 
 import os
+import re
 from pathlib import Path
 import socket
 import ssl
@@ -110,7 +111,8 @@ def test(home, listener, worker):
             assert writes[:-1] == (["UID STORE 12 +FLAGS ($JUNK)"] if junk else []), writes
             append = writes[-1]
             assert append.startswith("APPEND SPAM "), append
-            assert '"01-JAN-2024 00:00:00 +0000"' in append, append
+            # c-client can space-pad a single-digit day in IMAP date-time.
+            assert re.search(r'"[ 0]1-JAN-2024 00:00:00 \+0000"', append), append
             assert "\\FLAGGED" in append and "\\ANSWERED" in append and "\\SEEN" not in append
             assert ("$JUNK" in append) == junk
         else:
