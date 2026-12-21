@@ -19,3 +19,11 @@ roundup.data.*
 *.pem
 *.key
 __pycache__/
+
+# Private profile settings and sender lists
+profiles.conf
+profiles.conf.*
+!profiles.conf.example
+*.list
+*.list.*
+!*.list.example

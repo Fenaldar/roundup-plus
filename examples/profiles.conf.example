@@ -1,0 +1,42 @@
+# Offline preview only. Values are JSON strings or arrays.
+[central]
+whitelist = "shared.list"
+blacklist = "empty.list"
+
+[brand sample]
+name = "Sample Brand"
+hosts = ["exact:sender.example.test", "tree:other.example.test"]
+
+[profile strict]
+enabled = ["suffix", "local-whitelist", "central-blacklist"]
+suffixes = ["de", "at", "co.uk"]
+default = "spam"
+
+[profile open]
+enabled = []
+default = "inbox"
+
+# Nonempty lists and brands require future matchers. Preview returns review.
+[profile staged]
+enabled = ["central-blacklist", "local-blacklist", "brands", "local-whitelist", "central-whitelist", "suffix"]
+brands = ["sample"]
+suffixes = ["de"]
+default = "spam"
+
+[mailbox A]
+profile = "strict"
+whitelist = "empty.list"
+
+[mailbox B]
+profile = "strict"
+
+[mailbox C]
+profile = "open"
+
+[mailbox D]
+profile = "staged"
+blacklist = "empty.list"
+
+[delivery D]
+mode = "copy"
+target = "/Spam"
