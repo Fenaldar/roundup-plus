@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 3.0.0 2026xxxx
 CR: Add opt-in MARK_SPAM_HEADER for JUNK_TARGET using raw IMAP APPEND
 CR: Test MIME preservation, independent keyword marking and APPEND recovery

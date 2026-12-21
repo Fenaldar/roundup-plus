@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 # Roundup Plus
 
 Roundup Plus is a CLI mail filter for scheduled jobs on shared Linux hosting.
