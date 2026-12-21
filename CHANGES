@@ -1,4 +1,35 @@
 3.0.0 2026xxxx
+Unreleased - proposed first stable Roundup Plus version, following Seanox 2.x
+
+Phase 1.3 security and release preparation
+BF: Require mapped delivery and confirmed conditional STORE with stable MODSEQ
+BF: Verify delivery again after UID EXPUNGE and stop on unconfirmed removal
+BF: Journal ordinary COPY and APPEND before sending and block uncertain retries
+BF: Reject UIDVALIDITY changes in live mode and missing pending sources
+BF: Validate IMAP fields, configuration, file links, MIME and buffer limits
+BF: Flush and sync private checkpoints before atomic replacement
+CR: Package only the two scripts, two examples, README, LICENSE and CHANGES
+CR: Document ALL-INKL cron, upgrades, incident recovery and private backups
+
+Automated on Ubuntu PHP 8.3 with synthetic mail
+PASS: Three syntax checks, 87 PHP assertions and seven native TLS scenarios
+PASS: 27 move TLS scenarios including wrong hostname, five recovered retries
+      and six deliberately blocked retries
+
+Operator-confirmed live test before Phase 1.3 hardening
+ALL-INKL Business, PHP 8.3.37 CLI, native IMAP, disposable mailbox
+PASS: TLS, UIDPLUS, CONDSTORE, dry-run, matching, copying and verified moves
+PASS: X-Spam-Flag: YES produced the red Webmail icon. $Junk alone did not.
+PASS: Source removed, unread status retained, preserved PDF opened successfully
+PASS: Exit 0 and no reported reprocessing on repeat execution
+
+Limitations and recovery
+Retest the stricter STORE response check before release. External clients can
+still change or expunge mail between checks. No exactly-once guarantee.
+Stop cron, back up both folders and state, and reconcile uncertain writes or
+deletion flags by UID and UIDVALIDITY. See README before retry or downgrade.
+
+Earlier Phase 1 work
 CR: Add opt-in MOVE_MESSAGES with UIDPLUS verification and conditional removal
 CR: Journal pending moves and recover interrupted writes without blind retries
 CR: Package move.php and test move safety against synthetic TLS mailboxes

@@ -13,7 +13,7 @@
     <fail message="Archive already exists. Build in a fresh checkout.">
       <condition><available file="release/roundup-plus-3.0.0.zip"/></condition>
     </fail>
-    <zip destfile="release/roundup-plus-3.0.0.zip" duplicate="fail" update="false">
+    <zip destfile="release/roundup-plus-3.0.0.zip" filesonly="true" duplicate="fail" update="false">
       <fileset dir="." followsymlinks="false"
         includes="LICENSE,CHANGES,README.md,sources/roundup.php,sources/move.php,sources/roundup.ini.example,sources/roundup.filter.example"/>
     </zip>
