@@ -1,4 +1,7 @@
 3.0.0 2026xxxx
+CR: Add opt-in MOVE_MESSAGES with UIDPLUS verification and conditional removal
+CR: Journal pending moves and recover interrupted writes without blind retries
+CR: Package move.php and test move safety against synthetic TLS mailboxes
 CR: Add opt-in MARK_SPAM_HEADER for JUNK_TARGET using raw IMAP APPEND
 CR: Test MIME preservation, independent keyword marking and APPEND recovery
 BR: Phase 1 defaults to dry-run and replaces moves and expunge with UID copies

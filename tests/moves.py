@@ -44,7 +44,9 @@ class Server:
                 if cmd.startswith("LOGIN "):
                     pass
                 elif cmd == "CAPABILITY":
-                    caps = "IMAP4rev1 MOVE UIDPLUS CONDSTORE".replace(self.fault.upper(), "") if self.fault else "IMAP4rev1 MOVE UIDPLUS CONDSTORE"
+                    caps = "IMAP4rev1 MOVE UIDPLUS CONDSTORE"
+                    if self.fault in ("uidplus", "condstore"):
+                        caps = caps.replace(self.fault.upper(), "")
                     send("* CAPABILITY " + caps)
                 elif cmd in ('SELECT "INBOX" (CONDSTORE)', 'EXAMINE "Spam" (CONDSTORE)'):
                     inbox = cmd.startswith("SELECT")
@@ -54,7 +56,8 @@ class Server:
                     if self.dest and self.fault == ("source-reset" if inbox else "dest-reset"):
                         validity += 1
                     send(f"* OK [UIDVALIDITY {validity}] valid")
-                    send(f"* OK [UIDNEXT {13 if inbox else 31 + int(bool(self.dest))}] next")
+                    next_uid = 31 + int(bool(self.dest)) * (2 if self.fault == "duplicate" else 1)
+                    send(f"* OK [UIDNEXT {13 if inbox else next_uid}] next")
                     send("* OK [HIGHESTMODSEQ 99] seq")
                     if inbox:
                         ok = f"{tag} OK [READ-WRITE] selected"
@@ -67,8 +70,12 @@ class Server:
                 elif cmd == "UID SEARCH UID 31:31":
                     assert not inbox and self.dest
                     send("* SEARCH 31")
+                elif cmd == "UID SEARCH UID 31:32":
+                    assert not inbox and self.fault == "duplicate"
+                    send("* SEARCH 31 32")
                 elif cmd.startswith("UID FETCH "):
-                    uid = 12 if inbox else 31
+                    uid = int(cmd.split()[2])
+                    assert uid == (12 if inbox else 31) or (not inbox and self.fault == "duplicate" and uid == 32)
                     assert cmd.startswith(f"UID FETCH {uid} ") and "BODY.PEEK[" in cmd
                     part = "HEADER" if "[HEADER]" in cmd else ""
                     flags = self.flags
@@ -107,7 +114,9 @@ class Server:
                         continue
                     self.dest = data
                     self.writes += 1
-                    if self.fault == "lost-append":
+                    if self.fault == "vanished":
+                        self.source = False
+                    if self.fault in ("lost-append", "duplicate"):
                         return
                     ok = f"{tag} OK [APPENDUID 22 31] done"
                 elif cmd == 'UID COPY 12 "Spam"':
@@ -122,6 +131,8 @@ class Server:
                         ok = f"{tag} OK [MODIFIED 12] conflict"
                     else:
                         self.deleted = True
+                        if self.fault == "lost-store":
+                            return
                 elif cmd == "UID EXPUNGE 12":
                     assert inbox and self.deleted and self.dest
                     self.expunges += 1
@@ -163,33 +174,38 @@ def test(home, listener, pool):
                                 env=dict(os.environ, ROUNDUP_HOME=str(home), SSL_CERT_FILE=str(cert)))
         future.result()
         assert result.returncode == int(not success), (server.fault, result.stderr)
-        cursor = next(iter(json.loads(state.read_text()).values()), {}) if state.exists() else {}
+        saved = json.loads(state.read_text()) if state.exists() else {}
+        cursor = next(iter(saved.values())) if saved else {}
         if success:
             assert cursor == {"validity": 17, "uid": 12}, cursor
             assert not server.source and server.writes == 1
         else:
             assert cursor.get("uid", 0) == 0
             assert ("pending" in cursor) == bool(server.dest)
-            assert server.source or server.fault == "lost-expunge"
+            assert server.source or server.fault in ("lost-expunge", "vanished")
 
     for spam, seen, junk in [(False, True, False), (True, False, False),
                              (True, True, True), (False, False, True)]:
         state.unlink(missing_ok=True)
         run(Server("", spam, seen, junk), True)
     for fault in ["uidplus", "condstore", "reject", "bad-body", "bad-flags", "changed",
-                  "source-reset", "dest-reset", "modified", "lost-append", "expunge", "noop", "lost-expunge"]:
+                  "source-reset", "dest-reset", "modified", "lost-append", "expunge", "noop",
+                  "lost-expunge", "duplicate", "vanished", "lost-store"]:
         state.unlink(missing_ok=True)
         server = Server(fault)
         run(server, False)
         if fault in ("uidplus", "condstore", "reject"):
             assert not server.writes
-        if fault not in ("expunge", "noop", "lost-expunge"):
+        if fault not in ("expunge", "noop", "lost-expunge", "lost-store"):
             assert not server.expunges and not server.deleted
-        if fault in ("lost-append", "expunge", "noop", "lost-expunge", "reject", "bad-body"):
+        if fault in ("duplicate", "vanished"):
+            run(server, False)
+            assert server.writes == 1 and not server.stores
+        if fault in ("lost-append", "lost-store", "expunge", "noop", "lost-expunge", "reject", "bad-body"):
             server.fault = ""
             run(server, True)
             assert server.stores == 1
-    print("17 TLS move scenarios passed, including six recovery runs")
+    print("20 TLS move scenarios passed, with seven successful retries and two blocked retries")
 
 
 if __name__ == "__main__":

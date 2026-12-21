@@ -1,9 +1,9 @@
 # Roundup Plus
 
 Roundup Plus is a CLI mail filter for scheduled jobs on shared Linux hosting.
-It reads IMAP messages, applies ordered regular-expression rules and **copies**
-matches into existing folders. Originals stay in place. It never requests a
-move, deletion or expunge. Dry-run is on by default.
+It reads IMAP messages and applies ordered regular-expression rules.
+Dry-run is on by default. Live runs copy matches into existing folders
+unless you explicitly enable verified moves.
 
 ## Installation
 
@@ -21,7 +21,7 @@ Keep the checkout private too. The following commands assume a fresh install.
 php -r 'exit(extension_loaded("imap") && extension_loaded("iconv") ? 0 : 1);'
 umask 077
 mkdir -m 700 "$HOME/roundup"
-cp sources/roundup.php "$HOME/roundup/"
+cp sources/roundup.php sources/move.php "$HOME/roundup/"
 cp sources/roundup.ini.example "$HOME/roundup/roundup.ini"
 cp sources/roundup.filter.example "$HOME/roundup/roundup.filter"
 chmod 600 "$HOME"/roundup/roundup.*
@@ -47,9 +47,12 @@ Keep the script and tests out of public web directories even with the CLI guard.
   reports matching rule numbers. It reads existing checkpoints without changing
   them. It does not check target writability or keyword support.
 - Set DRY_RUN to false only after reviewing the output. Live mode copies each
-  match by UID unless header marking selects APPEND. No rule deletes mail,
-  even if a legacy EXPUNGE option is present.
-- MARK_JUNK defaults to false. When enabled, a match for JUNK_TARGET (default
+  match by UID unless header marking selects APPEND or you enable moves.
+  The legacy EXPUNGE option has no effect.
+- MOVE_MESSAGES defaults to false. Enabling it affects **all folder targets**.
+  NOTHING and unmatched messages remain untouched. DRY_RUN overrides moves,
+  including recovery of unfinished operations.
+- MARK_JUNK defaults to false. In copy mode a match for JUNK_TARGET (default
   /Spam) adds the literal IMAP keyword `$Junk` to the **original** and verifies
   it before COPY or APPEND. A failed write can leave the keyword
   on the original. Keyword propagation to copies depends on the server.
@@ -74,12 +77,94 @@ continuation lines. It leaves MIME parts, attachments and other headers
 intact. Changing a field signed or oversigned by DKIM can invalidate the
 signature on the copy. The original message content stays unchanged.
 
-APPEND supplies the original internal date in UTC and the Seen, Answered,
+In copy mode APPEND supplies the original internal date in UTC and the Seen, Answered,
 Flagged and Draft flags. With MARK_JUNK enabled it also requests `$Junk`.
 PHP's overview does not expose arbitrary keywords. The server controls which
 flags it retains. Recent is server-managed and pending deletion blocks processing.
 Only a successful APPEND acknowledgement without IMAP errors permits the
 checkpoint to advance. This does not verify a webmail icon.
+
+## Verified moves
+
+Install both PHP files together, including on upgrades. Live moves also need
+PHP OpenSSL streams, verified IMAPS or mandatory STARTTLS, LOGIN over TLS,
+UIDPLUS and CONDSTORE. Roundup checks capabilities after login, requires a
+writable source with persistent modification sequences and needs read access
+to both folders. The server must allow UID-specific removal and preserve flags,
+dates and message bytes. A missing capability or failed check stops that source
+with exit status 1. No unrestricted expunge, CLOSE or copy-only fallback is used.
+
+The PHP IMAP extension handles previews and ordinary copies. Its move helper
+cannot expose all the UID mappings and conditional operations needed here.
+Live moves use a separate, certificate-validated IMAP stream. Native MOVE
+and UID MOVE remove the source before the application can check the result,
+even on servers advertising MOVE. Roundup uses UID COPY with COPYUID for
+unchanged messages. For either marking option it uses APPEND with APPENDUID
+and applies the requested marks to the destination only. Existing supported
+keywords and system flags travel with the message. Recent is server-managed.
+Previously deleted messages are excluded from the move scan. If you undelete
+one below the checkpoint later, it will not automatically be processed.
+
+Roundup checks the mapped destination UID and UIDVALIDITY, full raw message
+digest, internal timestamp and flags. It rechecks the original UID, folder
+validity, content, flags and matching rule, then conditionally sets Deleted
+using UNCHANGEDSINCE. It verifies both sides again before issuing UID EXPUNGE
+for that one UID. A successful UID search must show the source absent before
+the checkpoint advances. OVERSIZE limits filtering only. Allow memory for
+several copies of the largest matched message.
+
+### Interrupted moves
+
+The private roundup.data file holds the previous checkpoint and a pending
+record with UIDs, validity values, flags for the chosen options, modification
+sequence and fingerprints. Keep the directory lock and atomic rename support.
+Back up this file with the configuration. Do not downgrade with pending moves.
+
+1. Stop cron after a failure. Preserve roundup.data and inspect both folders
+   by UID and UIDVALIDITY. Use a client that will not auto-expunge. A failed
+   removal may leave the original flagged Deleted. Avoid emptying trash.
+2. With the same settings, rules and mailbox identities, retry a transient
+   failure. A tagged storage refusal allows another attempt. A known destination
+   UID is verified again without another write. If the source is gone after
+   recorded removal intent, a verified destination allows checkpoint recovery.
+3. If the storage reply was lost, recovery examines up to 100 newly allocated
+   UIDs from the saved UIDNEXT. Only one exact match can be reused. No match,
+   multiple matches, changed validity, changed data or an excessive range
+   require review. Roundup never blindly repeats an uncertain write.
+4. For unresolved cases, keep cron stopped. Back up the messages, verify the
+   final contents and reconcile the affected source manually. Only after
+   reconciliation, archive the state and preview a fresh scan in dry-run.
+   A fresh scan includes all sources and can repeat earlier deliveries.
+
+IMAP cannot atomically combine destination verification, source removal and
+local persistence. Another client could remove the destination after a check
+or submit an indistinguishable message during a lost acknowledgement. Avoid
+concurrent writers and auto-expunge policies. Exactly-once delivery cannot be
+guaranteed. The local lock covers only jobs sharing the same private directory.
+
+### ALL-INKL validation
+
+The reported PHP 8.3.37 tests confirmed IMAPS, filtering, copying and the red
+Webmail warning with X-Spam-Flag. The keyword alone showed no icon. Move
+capabilities and permissions still need validation on an isolated test account.
+The intended live settings after validation are
+
+```ini
+[COMMON]
+DRY_RUN = false
+OVERSIZE = 4096K
+MARK_JUNK = false
+MARK_SPAM_HEADER = true
+MOVE_MESSAGES = true
+JUNK_TARGET = /Spam
+```
+
+Start with DRY_RUN=true and synthetic read and unread messages with attachments.
+Include a nonmatch and a separate message already flagged Deleted. Preview first.
+Then run live only in that disposable account. Verify a single Spam delivery,
+icon, attachment bytes, date, flags, source absence and survival of unrelated
+mail. Repeat to check for duplicates. Test a refused destination and retry
+after restoring access. Dry-run alone cannot establish move support.
 
 ## Rules
 
@@ -124,8 +209,8 @@ before retrying an ambiguous failure. Keep backups. Do not edit state during a r
 serialized roundup.data aside and start in dry-run. Legacy state is rejected.
 A fresh state scans all existing messages and can duplicate previous copies.
 Changes to rules or code no longer reset progress automatically. To deliberately
-rescan all mailboxes, stop cron and archive the JSON file. Folder rules now copy
-instead of moving. Review first-match order and remove obsolete EXPUNGE settings.
+rescan all mailboxes, stop cron and archive the JSON file after resolving pending
+moves. Review first-match order and remove obsolete EXPUNGE settings.
 
 ## Offline validation
 
@@ -135,9 +220,11 @@ temporary TLS server on loopback. Neither suite needs an external mailbox.
 
 ```sh
 php -l sources/roundup.php
+php -l sources/move.php
 php -l tests/run.php
 php tests/run.php
 python3 tests/loopback.py
+python3 tests/moves.py
 ```
 
 Phase 1 passed both syntax checks, 46 PHP assertions and three loopback
@@ -146,10 +233,8 @@ scenarios (dry-run, rejected copy and successful copy) on PHP 8.3.38,
 the PHP suite deliberately print error messages.
 
 Phase 1.1 adds raw MIME and checkpoint tests and four APPEND scenarios.
-**Header display in ALL-INKL remains unverified.** Use an isolated test
-mailbox with synthetic messages only. Check TLS, folder delimiter, keyword
-support, unread flags, cron locking, rejected destination recovery and repeat
-runs before deployment. Never use production mailboxes for validation.
+Phase 1.2 adds conditional removal, exact destination verification and
+interrupted move recovery tests. Never use production mailboxes for validation.
 
 # Changes
 

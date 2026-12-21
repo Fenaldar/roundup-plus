@@ -178,7 +178,7 @@ $moves->events = [];
 processMailbox($moves, $routes, options(['MOVE_MESSAGES' => 'true']), $state, 'key', $save);
 expect($state === $before && $moves->events === ['read 12', 'read 19']);
 rejects(fn() => processMailbox($moves, $routes, options(['DRY_RUN' => 'false']), $state, 'key', $save));
-++ $moves->validity;
+++$moves->validity;
 rejects(fn() => processMailbox($moves, $routes, $live, $state, 'key', $save));
 --$moves->validity;
 $moves->events = [];
