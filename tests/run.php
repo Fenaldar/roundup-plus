@@ -1,3 +1,4 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 <?php
 declare(strict_types=1);
 
@@ -58,6 +59,11 @@ final class Fixture
         $this->record("copy $uid $target");
     }
 
+    public function appendSpam(int $uid, string $target, bool $junk): void
+    {
+        $this->record("append $uid $target" . ($junk ? ' marked' : ''));
+    }
+
     public function close(): void
     {
         $this->record('close');
@@ -95,6 +101,55 @@ try {
 } catch (Failure $failure) {
     expect($state['key']['uid'] === 7 && !in_array('read 19', $fixture->events, true));
 }
+
+$mime = "DKIM-Signature: v=1;\r\n\tb=sample\r\nContent-Type: multipart/mixed; boundary=\"part\"";
+$body = "\r\n\r\n--part\r\nContent-Type: text/plain\r\n\r\nX-Spam-Flag: NO\r\n"
+    . "--part\r\nContent-Disposition: attachment; filename=a.bin\r\n"
+    . "Content-Transfer-Encoding: base64\r\n\r\nAAEC/w==\r\n--part--\r\n";
+$expected = "$mime\r\nX-Spam-Flag: YES$body";
+foreach (['', "\r\nX-Spam-Flag: NO", "\r\nX-Spam-Flag: YES",
+    "\r\nx-spam-flag: NO\r\n\told\r\nX-Spam-Flag: YES\r\n more"] as $field) {
+    expect(spamMessage($mime . $field . $body) === $expected);
+}
+expect(spamMessage("X-SPAM-FLAG: NO\nSubject: test\n\n") === "X-Spam-Flag: YES\nSubject: test\n\n");
+rejects(fn() => spamMessage('Subject: truncated'));
+rejects(fn() => options(['MARK_SPAM_HEADER' => 'typo']));
+$routes = rules("A /a > NOTHING\nX: /trusted/\nX\n\nA /a > /Other\nX: /ad/\nX")['A']['a'];
+foreach ([false, true] as $keyword) {
+    foreach ([false, true] as $header) {
+        $settings = ['JUNK_TARGET' => '/Other', 'MARK_JUNK' => $keyword ? 'true' : 'false',
+            'MARK_SPAM_HEADER' => $header ? 'true' : 'false'];
+        $box = new Fixture();
+        $state = [];
+        $saved = [];
+        $save = static function ($next) use (&$saved) { $saved[] = $next['key']['uid']; };
+        processMailbox($box, $routes, options($settings), $state, 'key', $save);
+        expect(!$saved && !$state && $box->events === ['read 7', 'read 12', 'read 19']);
+        $box->events = [];
+        $live = options($settings + ['DRY_RUN' => 'false']);
+        processMailbox($box, $routes, $live, $state, 'key', $save);
+        $write = $header ? 'append 12 Other' . ($keyword ? ' marked' : '') : 'copy 12 Other';
+        expect($box->events === array_merge(['read 7', 'read 12'], $keyword ? ['junk 12'] : [],
+            [$write, 'read 19']) && $saved === [7, 12, 19]);
+    }
+}
+$state = $saved = [];
+$box = new Fixture();
+$box->fail = 'append 12 Other marked';
+try {
+    processMailbox($box, $routes, $live, $state, 'key', $save);
+    expect(false);
+} catch (Failure $failure) {
+    expect($saved === [7] && $state['key']['uid'] === 7 && !in_array('read 19', $box->events, true));
+}
+$box->fail = '';
+processMailbox($box, $routes, $live, $state, 'key', $save);
+expect($saved === [7, 12, 19]);
+$state = [];
+$box->events = [];
+processMailbox($box, $routes, options(['DRY_RUN' => 'false', 'MARK_SPAM_HEADER' => 'true']),
+    $state, 'key', $save);
+expect(in_array('copy 12 Other', $box->events, true));
 
 $dir = sys_get_temp_dir() . '/roundup-' . bin2hex(random_bytes(8));
 mkdir($dir, 0700);

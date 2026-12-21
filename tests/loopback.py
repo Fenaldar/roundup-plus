@@ -1,3 +1,4 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 """Exercise the native PHP extension against a disposable loopback TLS server."""
 
 import os
@@ -10,7 +11,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 
-def serve(listener, context, reject_copy):
+def serve(listener, context, reject):
     connection, _ = listener.accept()
     commands = []
     with context.wrap_socket(connection, server_side=True) as client:
@@ -18,8 +19,9 @@ def serve(listener, context, reject_copy):
             client.sendall((line + "\r\n").encode())
 
         send("* OK synthetic mailbox")
-        for line in client.makefile("r"):
-            tag, command = line.strip().split(" ", 1)
+        stream = client.makefile("rb")
+        for line in stream:
+            tag, command = line.decode().strip().split(" ", 1)
             op = command.split()[0].upper()
             commands.append(op if op == "LOGIN" else command.upper())
             if op == "CAPABILITY":
@@ -44,10 +46,19 @@ def serve(listener, context, reject_copy):
                     value = "Subject: Test\r\n\r\n" if part == "HEADER" else "offer"
                     send(f"* 1 FETCH (UID 12 BODY[{part}] {{{len(value)}}}\r\n{value})")
                 else:
-                    send('* 1 FETCH (UID 12 FLAGS () RFC822.SIZE 22 '
+                    send('* 1 FETCH (UID 12 FLAGS (\\Flagged \\Answered) RFC822.SIZE 22 '
                          'INTERNALDATE "01-Jan-2024 00:00:00 +0000" '
                          'ENVELOPE (NIL "Test" NIL NIL NIL NIL NIL NIL NIL NIL))')
-            elif "COPY" in command and reject_copy:
+            elif op == "APPEND":
+                length = int(command.rsplit("{", 1)[1].rstrip("}"))
+                send("+ ready")
+                literal = stream.read(length)
+                assert stream.read(2) == b"\r\n"
+                assert literal == b"Subject: Test\r\nX-Spam-Flag: YES\r\n\r\noffer", literal
+                if reject:
+                    send(f"{tag} NO synthetic refusal")
+                    continue
+            elif "COPY" in command and reject:
                 send(f"{tag} NO synthetic refusal")
                 continue
             elif op == "LOGOUT":
@@ -73,9 +84,14 @@ def test(home, listener, worker):
     listener.listen()
     port = listener.getsockname()[1]
     (home / "roundup.filter").write_text("Demo /INBOX > /Spam\nA: /offer/\nA")
-    for dry, reject in [(True, False), (False, True), (False, False)]:
+    for dry, reject, header, junk in [
+        (True, False, False, True), (False, True, False, True), (False, False, False, True),
+        (True, False, True, True), (False, True, True, False), (False, False, True, False),
+        (False, False, True, True)
+    ]:
+        (home / "roundup.data").unlink(missing_ok=True)
         (home / "roundup.ini").write_text(
-            f"[COMMON]\nDRY_RUN={dry}\nMARK_JUNK=true\n[ACCOUNT]\n"
+            f"[COMMON]\nDRY_RUN={dry}\nMARK_JUNK={junk}\nMARK_SPAM_HEADER={header}\n[ACCOUNT]\n"
             f'Demo="imaps://localhost:{port} fixture placeholder"\n')
         future = worker.submit(serve, listener, context, reject)
         php = sys.argv[1:] or ["php"]
@@ -87,16 +103,24 @@ def test(home, listener, worker):
         assert (home / "roundup.data").exists() == (not dry and not reject)
         assert not any("EXPUNGE" in cmd or "DELETED" in cmd for cmd in commands)
         assert any("BODY.PEEK[TEXT]" in cmd for cmd in commands)
-        writes = [cmd for cmd in commands if "STORE" in cmd or "COPY" in cmd]
+        writes = [cmd for cmd in commands if "STORE" in cmd or "COPY" in cmd or "APPEND" in cmd]
         if dry:
             assert "EXAMINE INBOX" in commands and not writes
-            assert "Would copy" in run.stdout
+            assert ("Would append" if header else "Would copy") in run.stdout
+        elif header:
+            assert writes[:-1] == (["UID STORE 12 +FLAGS ($JUNK)"] if junk else []), writes
+            append = writes[-1]
+            assert append.startswith("APPEND SPAM "), append
+            assert '"01-JAN-2024 00:00:00 +0000"' in append, append
+            assert "\\FLAGGED" in append and "\\ANSWERED" in append and "\\SEEN" not in append
+            assert ("$JUNK" in append) == junk
         else:
             assert writes == ["UID STORE 12 +FLAGS ($JUNK)", "UID COPY 12 SPAM"]
             assert "UID SEARCH KEYWORD $JUNK" in commands
         if reject:
-            assert "IMAP copy failed" in run.stderr and "synthetic refusal" not in run.stderr
-    print("Loopback dry run, rejected copy and successful copy passed")
+            operation = "append" if header else "copy"
+            assert f"IMAP {operation} failed" in run.stderr and "synthetic refusal" not in run.stderr
+    print("Seven loopback scenarios passed, including rejected and successful COPY and APPEND")
 
 
 if __name__ == "__main__":

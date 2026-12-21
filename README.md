@@ -1,3 +1,4 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 # Roundup Plus
 
 Roundup Plus is a CLI mail filter for scheduled jobs on shared Linux hosting.
@@ -47,11 +48,15 @@ Keep the script and tests out of public web directories even with the CLI guard.
   reports matching rule numbers. It reads existing checkpoints without changing
   them. It does not check target writability or keyword support.
 - Set DRY_RUN to false only after reviewing the output. Live mode copies each
-  match by UID. No rule deletes mail, even if a legacy EXPUNGE option is present.
+  match by UID unless header marking selects APPEND. No rule deletes mail,
+  even if a legacy EXPUNGE option is present.
 - MARK_JUNK defaults to false. When enabled, a match for JUNK_TARGET (default
   /Spam) adds the literal IMAP keyword `$Junk` to the **original** and verifies
-  it before copying. Server support varies. A failed copy can leave the keyword
+  it before COPY or APPEND. A failed write can leave the keyword
   on the original. Keyword propagation to copies depends on the server.
+- MARK_SPAM_HEADER defaults to false. Enable it independently in [COMMON]
+  to write one `X-Spam-Flag: YES` on copies matching JUNK_TARGET. Other
+  destinations still use UID COPY. Webmail decides how to display the header.
 - OVERSIZE defaults to 4096K. At or above this total size the body becomes
   `OVERSIZE <bytes>` for filtering. Zero selects headers only.
 - Cron should run the absolute PHP and script paths under the same account.
@@ -59,6 +64,23 @@ Keep the script and tests out of public web directories even with the CLI guard.
   web root. Rotate logs. Roundup prints rule numbers and sanitized errors,
   never message contents or credentials. Exit 1 signals a failure or lock
   contention. One nonblocking lock covers the entire private directory.
+
+## Spam header marking
+
+For a live match, Roundup fetches the complete raw message by UID with a
+non-marking body read, even when OVERSIZE limited filtering. Allow memory
+for the entire message and temporary copies. Roundup checks the byte count,
+replaces the first top-level spam flag and removes duplicates and their
+continuation lines. It leaves MIME parts, attachments and other headers
+intact. Changing a field signed or oversigned by DKIM can invalidate the
+signature on the copy. The original message content stays unchanged.
+
+APPEND supplies the original internal date in UTC and the Seen, Answered,
+Flagged and Draft flags. With MARK_JUNK enabled it also requests `$Junk`.
+PHP's overview does not expose arbitrary keywords. The server controls which
+flags it retains. Recent is server-managed and pending deletion blocks processing.
+Only a successful APPEND acknowledgement without IMAP errors permits the
+checkpoint to advance. This does not verify a webmail icon.
 
 ## Rules
 
@@ -91,12 +113,12 @@ The CLI groups rules by account and source, snapshots sorted UIDs, then reads
 one new message at a time. A private JSON file (roundup.data) stores the last
 completed UID and UIDVALIDITY per server, user and folder. A validity change
 restarts that source. Each successful decision, including no match, is saved
-by atomic replacement. A failed read, pending deletion, keyword failure, copy
+by atomic replacement. A failed read, pending deletion, keyword failure, COPY or APPEND
 failure or failed save stops that source before advancing past the affected
 message. Independent sources can continue. Resolve pending deletions manually.
 
-IMAP and local storage cannot commit together. A lost acknowledgement or a
-crash after copying can cause a duplicate on retry. Inspect the destination
+IMAP and local storage cannot commit together. A lost APPEND or COPY
+acknowledgement or a crash before saving can cause a duplicate on retry. Inspect the destination
 before retrying an ambiguous failure. Keep backups. Do not edit state during a run.
 
 **Upgrading from 2.x** — stop cron, back up private files, move the legacy
@@ -124,7 +146,8 @@ scenarios (dry-run, rejected copy and successful copy) on PHP 8.3.38,
 8.4.29 and 8.5.14. The latter two used IMAP 1.0.3. The simulated failures in
 the PHP suite deliberately print error messages.
 
-**Separate ALL-INKL validation remains outstanding.** Use an isolated test
+Phase 1.1 adds raw MIME and checkpoint tests and four APPEND scenarios.
+**Header display in ALL-INKL remains unverified.** Use an isolated test
 mailbox with synthetic messages only. Check TLS, folder delimiter, keyword
 support, unread flags, cron locking, rejected destination recovery and repeat
 runs before deployment. Never use production mailboxes for validation.

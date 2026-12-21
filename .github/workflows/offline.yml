@@ -1,0 +1,22 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
+name: Offline IMAP tests
+on:
+  push:
+    branches: [feature/phase-1]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php8.3-cli php8.3-imap
+          php8.3 -l sources/roundup.php
+          php8.3 -l tests/run.php
+          php8.3 tests/run.php
+          python3 tests/loopback.py php8.3

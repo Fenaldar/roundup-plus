@@ -1,3 +1,4 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 <?php
 /**
  * Seanox Roundup, IMAP Background Filter and Washer
@@ -223,6 +224,32 @@ function request(string $operation, callable $call): mixed
     return $result;
 }
 
+function spamMessage(string $raw): string
+{
+    check(preg_match('/\r\n\r\n|\n\n/', $raw, $match, PREG_OFFSET_CAPTURE) === 1,
+        'Missing message separator');
+    [$separator, $end] = $match[0];
+    $eol = $separator === "\n\n" ? "\n" : "\r\n";
+    $lines = [];
+    $found = $skip = false;
+    foreach (explode($eol, substr($raw, 0, $end)) as $line) {
+        check(strpbrk($line, "\r\n") === false, 'Mixed header line endings');
+        if (preg_match('/^X-Spam-Flag[ \t]*:/i', $line)) {
+            if (!$found) {
+                $lines[] = 'X-Spam-Flag: YES';
+            }
+            $found = $skip = true;
+        } elseif (!$skip || !preg_match('/^[ \t]/', $line)) {
+            $lines[] = $line;
+            $skip = false;
+        }
+    }
+    if (!$found) {
+        $lines[] = 'X-Spam-Flag: YES';
+    }
+    return implode($eol, $lines) . substr($raw, $end);
+}
+
 final class Mailbox
 {
     private $connection;
@@ -257,7 +284,7 @@ final class Mailbox
         return [$status->uidvalidity, $uids];
     }
 
-    public function read(int $uid, int $limit): string
+    private function overview(int $uid): object
     {
         $c = $this->connection;
         $rows = request('overview', fn() => imap_fetch_overview($c, (string)$uid, FT_UID));
@@ -265,7 +292,13 @@ final class Mailbox
         check(count($rows) === 1 && ($row->uid ?? 0) === $uid
             && isset($row->size, $row->deleted), 'Incomplete overview');
         check(!$row->deleted, 'Pending deletion blocks checkpoint');
-        $size = $row->size;
+        return $row;
+    }
+
+    public function read(int $uid, int $limit): string
+    {
+        $c = $this->connection;
+        $size = $this->overview($uid)->size;
         $head = request('header', fn() => imap_fetchheader($c, $uid, FT_UID));
         $decoded = iconv_mime_decode_headers($head, ICONV_MIME_DECODE_CONTINUE_ON_ERROR);
         check((bool)$decoded, 'Header decoding failed');
@@ -294,6 +327,33 @@ final class Mailbox
         request('copy', fn() => imap_mail_copy($this->connection, (string)$uid,
             $this->account['prefix'] . $target, CP_UID));
     }
+
+    public function appendSpam(int $uid, string $target, bool $junk): void
+    {
+        $c = $this->connection;
+        $row = $this->overview($uid);
+        check(isset($row->udate) && $row->udate > 0, 'Missing internal date');
+        $date = gmdate('d-M-Y H:i:s O', $row->udate);
+        $flags = [];
+        foreach (['Seen', 'Answered', 'Flagged', 'Draft'] as $name) {
+            $field = strtolower($name);
+            check(isset($row->$field), 'Missing IMAP flags');
+            if ($row->$field) {
+                $flags[] = '\\' . $name;
+            }
+        }
+        if ($junk) {
+            $flags[] = '$Junk';
+        }
+        // Never serialize the decoded filtering view or its OVERSIZE placeholder.
+        $head = request('header', fn() => imap_fetchheader($c, $uid, FT_UID));
+        $body = request('body', fn() => imap_body($c, $uid, FT_UID | FT_PEEK));
+        check(strlen($head) + strlen($body) === $row->size
+            && preg_match('/(?:\r\n\r\n|\n\n)\z/', $head), 'Incomplete raw message');
+        $raw = spamMessage($head . $body);
+        request('append', fn() => imap_append($c, $this->account['server'] . $target,
+            $raw, implode(' ', $flags), $date));
+    }
 }
 
 function processMailbox(object $box, array $rules, array $options, array &$state,
@@ -309,13 +369,20 @@ function processMailbox(object $box, array $rules, array $options, array &$state
         $rule = firstMatch($rules, $box->read($uid, $options['limit']));
         if (isset($rule['target'])) {
             $mark = $options['junk'] === $rule['target'];
-            echo ($options['dry'] ? 'Would copy' : 'Copying') . " rule #{$rule['id']}"
+            $append = $options['spam'] === $rule['target'];
+            $action = $append ? ($options['dry'] ? 'Would append' : 'Appending')
+                : ($options['dry'] ? 'Would copy' : 'Copying');
+            echo $action . " rule #{$rule['id']}" . ($append ? ' with X-Spam-Flag: YES' : '')
                 . ($mark ? ' with $Junk' : '') . PHP_EOL;
             if (!$options['dry']) {
                 if ($mark) {
                     $box->junk($uid);
                 }
-                $box->copy($uid, $rule['target']);
+                if ($append) {
+                    $box->appendSpam($uid, $rule['target'], $mark);
+                } else {
+                    $box->copy($uid, $rule['target']);
+                }
             }
         }
         if (!$options['dry']) {
@@ -342,12 +409,14 @@ function flag(array $common, string $key, bool $default): bool
 function options(array $common): array
 {
     $dry = flag($common, 'DRY_RUN', true);
-    $junk = flag($common, 'MARK_JUNK', false) ? folder($common['JUNK_TARGET'] ?? '/Spam') : null;
+    $target = $common['JUNK_TARGET'] ?? '/Spam';
+    $junk = flag($common, 'MARK_JUNK', false) ? folder($target) : null;
+    $spam = flag($common, 'MARK_SPAM_HEADER', false) ? folder($target) : null;
     check(preg_match('/^(\d+)\s*([KM]?)$/i', $common['OVERSIZE'] ?? '4096K', $m) === 1,
         'Invalid size limit');
     $limit = (int)$m[1] * ['' => 1, 'K' => 1024, 'M' => 1048576][strtoupper($m[2])];
     check(is_int($limit), 'Size limit overflow');
-    return compact('dry', 'junk', 'limit');
+    return compact('dry', 'junk', 'spam', 'limit');
 }
 
 function privateFile(string $path): string

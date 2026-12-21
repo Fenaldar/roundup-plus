@@ -1,8 +1,11 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 [COMMON]
 DRY_RUN = true
 OVERSIZE = 4096K
 ; Only set $Junk on originals matching this destination when explicitly enabled.
 MARK_JUNK = false
+; Independently add X-Spam-Flag: YES to the destination copy via APPEND.
+MARK_SPAM_HEADER = false
 JUNK_TARGET = /Spam
 
 [ACCOUNT]
