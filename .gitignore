@@ -10,3 +10,12 @@
 *.log
 .roundup-*
 /private/
+roundup.ini.*
+roundup.filter.*
+roundup.data.*
+!roundup.ini.example
+!roundup.filter.example
+*.eml
+*.pem
+*.key
+__pycache__/

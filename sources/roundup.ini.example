@@ -3,7 +3,8 @@ DRY_RUN = true
 ; Requires verified TLS, UIDPLUS and CONDSTORE. Test with disposable mail first.
 MOVE_MESSAGES = false
 OVERSIZE = 4096K
-; Only set $Junk on originals matching this destination when explicitly enabled.
+; MARK_JUNK changes the original in copy mode and only the destination in move mode.
+; On ALL-INKL the keyword alone did not display the red icon.
 MARK_JUNK = false
 ; Independently add X-Spam-Flag: YES to the destination copy via APPEND.
 MARK_SPAM_HEADER = false

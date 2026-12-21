@@ -1,7 +1,10 @@
 name: Offline IMAP tests
 on:
   push:
-    branches: [feature/phase-1]
+    branches: [feature/phase-1, master]
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, ready_for_review, synchronize]
 permissions:
   contents: read
 jobs:
@@ -14,10 +17,14 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y php8.3-cli php8.3-imap
+          sudo apt-get install -y php8.3-cli php8.3-imap ant unzip
           php8.3 -l sources/roundup.php
           php8.3 -l sources/move.php
           php8.3 -l tests/run.php
           php8.3 tests/run.php
           python3 tests/loopback.py php8.3
           python3 tests/moves.py php8.3
+          ant -f development/build.xml release
+          unzip -t release/roundup-plus-3.0.0.zip
+          diff -u <(printf '%s\n' LICENSE CHANGES README.md sources/{roundup.php,move.php,roundup.ini.example,roundup.filter.example} | sort) <(unzip -Z1 release/roundup-plus-3.0.0.zip | sort)
+          git diff --exit-code
