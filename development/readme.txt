@@ -1,34 +1,28 @@
-    Description
-    ----
-Roundup (in allusion to a broadband herbicide) is an IMAP-based mail filter,
-washer and (re)organizer that works in the background, e.g. as a cron job.
-This tool uses IMAP to move rule based mails in a mailbox. The rules for this
-are a combination of regular and logical expressions.
+Roundup Plus 3.0.0
 
+Run ant -f development/build.xml release from a clean checkout for a local
+package check. Verify the seven archive entries against CI. No upload or
+tag is performed. Update the version in the build, workflow and CHANGES
+together for future releases.
+Extract privately and follow README.md from the archive root.
 
-    System Requirement
-    ----
-- PHP 7.x or higher + imap extension
+Roundup Plus requires PHP CLI with IMAP and iconv. Use a private directory
+outside the web root (0700), with files accessible only to the owner (0600).
+Copy sources/roundup.ini.example and sources/roundup.filter.example to roundup.ini and
+roundup.filter in that directory. Configure test accounts and rules privately.
+Run php roundup.php from the installation directory. Dry-run is the default.
+Deploy roundup.php and move.php together. Live mode copies matches by default.
+MOVE_MESSAGES=true requires PHP OpenSSL streams, TLS LOGIN, UIDPLUS and
+CONDSTORE. Keep move recovery under the same directory lock as the checkpoint.
+Never replace UID EXPUNGE with a global expunge or a close that expunges.
+Never reuse legacy serialized state. Review migration and recovery before enabling cron.
 
+From the checkout run php tests/run.php, python3 tests/loopback.py and
+python3 tests/moves.py on Linux with PHP IMAP, iconv, OpenSSL and Python 3.
+Both TLS fixtures listen only on loopback. Review the recovery instructions
+in README.md before enabling moves. Use only disposable test mailboxes.
 
-    Installation
-    ----
-The script must be stored on a server and is called by a cron job.
-e.g. /bin/php -f roundup.php
-
-
-    Configuration
-    ----
-The application consists of three files (roundup.php, roundup.ini,
-roundup.filter). At runtime, the session file roundup.data is created later.
-The files can be renamed. Basis is the file name of the application
-(roundup.php). All other file names must be based on it.
-The program fileroundup.php itself does not need to be configured.
-
-        roundup.ini
-There are two sections: COMMON and ACCOUNT.
-Please open roundup.ini and read the notices and see the examples.
-
-        roundup.filter
-The filters are defined here.
-Please open roundup.filter and read the instructions and see the examples.
+Protocol references
+https://www.rfc-editor.org/rfc/rfc4315 (UIDPLUS)
+https://www.rfc-editor.org/rfc/rfc6851 (MOVE)
+https://www.rfc-editor.org/rfc/rfc7162 (CONDSTORE)

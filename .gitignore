@@ -1,3 +1,21 @@
 /.idea/
 /build/
 /release/
+
+# Private Roundup configuration and generated files
+*.ini
+*.filter
+*.data
+*.lock
+*.log
+.roundup-*
+/private/
+roundup.ini.*
+roundup.filter.*
+roundup.data.*
+!roundup.ini.example
+!roundup.filter.example
+*.eml
+*.pem
+*.key
+__pycache__/

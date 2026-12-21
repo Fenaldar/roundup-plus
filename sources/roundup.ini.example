@@ -1,0 +1,15 @@
+[COMMON]
+DRY_RUN = true
+; Requires verified TLS, UIDPLUS and CONDSTORE. Test with disposable mail first.
+MOVE_MESSAGES = false
+OVERSIZE = 4096K
+; MARK_JUNK changes the original in copy mode and only the destination in move mode.
+; On ALL-INKL the keyword alone did not display the red icon.
+MARK_JUNK = false
+; Independently add X-Spam-Flag: YES to the destination copy via APPEND.
+MARK_SPAM_HEADER = false
+JUNK_TARGET = /Spam
+
+[ACCOUNT]
+; EXAMPLE-A = "imaps://imap.example.invalid account-a replace-locally"
+; EXAMPLE-B = "imaps://imap.example.invalid account-b replace-locally"
