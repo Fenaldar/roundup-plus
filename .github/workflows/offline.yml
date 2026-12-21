@@ -9,6 +9,8 @@ permissions:
   contents: read
 jobs:
   test:
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -28,3 +30,63 @@ jobs:
           unzip -t release/roundup-plus-3.0.0.zip
           diff -u <(printf '%s\n' LICENSE CHANGES README.md sources/{roundup.php,move.php,roundup.ini.example,roundup.filter.example} | sort) <(unzip -Z1 release/roundup-plus-3.0.0.zip | sort)
           git diff --exit-code
+      - name: Compare installation files with the tested checkout
+        id: package
+        run: |
+          zip=release/roundup-plus-3.0.0.zip
+          while read -r file; do
+            unzip -p "$zip" "$file" | cmp - "$file"
+          done < <(unzip -Z1 "$zip")
+          echo "digest=$(sha256sum "$zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installation
+          path: release/roundup-plus-3.0.0.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  # Only the PR #1 merge from the original 2.x master can publish this version.
+  release:
+    needs: test
+    if: >-
+      github.repository == 'Fenaldar/roundup-plus' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      github.event.before == '3137c53419f5ac2df88a9de195327bb24f1d25b0' &&
+      startsWith(github.event.head_commit.message, 'Merge pull request #1 from Fenaldar/feature/phase-1')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installation
+      - name: Verify the tested ZIP and publish v3.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DIGEST: ${{ needs.test.outputs.digest }}
+        run: |
+          set -euo pipefail
+          zip=roundup-plus-3.0.0.zip
+          echo "$DIGEST  $zip" | sha256sum --check
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/master" --jq .object.sha)" = "$GITHUB_SHA"
+          cat > notes.md <<'NOTES'
+          Roundup Plus 3.0.0 is the first stable release following Seanox Roundup 2.x.
+
+          Download **roundup-plus-3.0.0.zip** for the installation files. Extract outside the web root and follow [README.md](https://github.com/Fenaldar/roundup-plus/blob/v3.0.0/README.md). Use 64-bit PHP CLI 8.2+ with IMAP, iconv and OpenSSL. Start in dry-run.
+
+          - Ordered filters, UID copies, optional X-Spam-Flag and verified moves with UIDPLUS and CONDSTORE.
+          - Private checkpoints, conditional deletion and UID-specific expunge.
+          - The final ALL-INKL Business test on PHP 8.3.37 confirmed strict STORE, inbox removal, the red warning icon, unread status, an intact readable PDF, and exit 0 without reported reprocessing on repeat.
+
+          **Upgrade and recovery** — Stop cron, back up mail and state, and reconcile pending operations before upgrading. Archive 2.x serialized state and preview the full rescan. Keep clean Phase 1 JSON checkpoints. External clients can race verification. Exactly-once delivery is not guaranteed. Stop on ambiguous writes and check both folders by UID and UIDVALIDITY before retrying.
+
+          Apache 2.0. Original Seanox notices are retained.
+          NOTES
+          printf '\nInstallation ZIP SHA-256 `%s`\n' "$DIGEST" >> notes.md
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/v3.0.0 -f sha="$GITHUB_SHA" --silent
+          gh release create v3.0.0 "$zip" --verify-tag --title "Roundup Plus 3.0.0" --notes-file notes.md
+          gh release download v3.0.0 --pattern "$zip" --dir published
+          cmp "$zip" "published/$zip"
+          gh release view v3.0.0 --json url,isDraft,isPrerelease,tagName

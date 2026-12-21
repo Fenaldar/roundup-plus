@@ -1,4 +1,4 @@
-# Roundup Plus
+# Roundup Plus 3.0.0
 
 Roundup Plus is a CLI mail filter for scheduled jobs on shared Linux hosting.
 It reads IMAP messages and applies ordered regular-expression rules.
@@ -155,8 +155,12 @@ red spam warning with `X-Spam-Flag: YES`. The `$Junk` keyword alone did
 not produce the icon. Live execution exited 0 and repeat runs showed no
 reported reprocessing.
 
-These observations predate Phase 1.3 hardening. They do not establish
-exactly-once delivery or confirm the new STORE response checks on this host.
+The final Phase 1.3 retest on ALL-INKL Business with PHP 8.3.37 also
+passed strict conditional STORE verification. The verified move removed
+the inbox original. The unread destination showed the red spam warning
+and its PDF opened successfully. Repeat execution showed no reported
+reprocessing and the job exited 0. This test covers the observed mailbox
+and server configuration. The IMAP races below still apply.
 
 ## ALL-INKL setup and cron
 
@@ -313,12 +317,11 @@ results per revision. No production mailbox is used.
 
 ## Packaging
 
-The proposed first stable Roundup Plus version is **3.0.0**, continuing the
+The first stable Roundup Plus version is **3.0.0**, continuing the
 2.x history with a major change to configuration, state and delivery defaults.
 Run `ant -f development/build.xml release` in a clean checkout for a local
 ZIP only. It contains README.md, CHANGES, LICENSE, both PHP files and two
-examples under sources/. Keep the original Apache 2.0 notices. No tag or
-publication is part of the build.
+examples under sources/. Keep the original Apache 2.0 notices. The local Ant build does not tag or publish.
 
 # Changes
 

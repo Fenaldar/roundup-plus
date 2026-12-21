@@ -1,5 +1,10 @@
-3.0.0 2026xxxx
-Unreleased - proposed first stable Roundup Plus version, following Seanox 2.x
+3.0.0 20261221
+First stable Roundup Plus release, following Seanox 2.x
+
+Final Phase 1.3 live validation on ALL-INKL Business with PHP 8.3.37
+PASS: Verified move with strict conditional STORE and inbox source removal
+PASS: Red spam warning on unread destination and preserved PDF opened
+PASS: Repeat run without reported reprocessing and exit code 0
 
 Phase 1.3 security and release preparation
 BF: Require mapped delivery and confirmed conditional STORE with stable MODSEQ
@@ -24,8 +29,8 @@ PASS: Source removed, unread status retained, preserved PDF opened successfully
 PASS: Exit 0 and no reported reprocessing on repeat execution
 
 Limitations and recovery
-Retest the stricter STORE response check before release. External clients can
-still change or expunge mail between checks. No exactly-once guarantee.
+External clients can still change or expunge mail between checks.
+Exactly-once delivery cannot be guaranteed.
 Stop cron, back up both folders and state, and reconcile uncertain writes or
 deletion flags by UID and UIDVALIDITY. See README before retry or downgrade.
 

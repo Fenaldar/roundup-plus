@@ -1,9 +1,9 @@
-Roundup Plus 3.0.0 (proposed, unreleased)
+Roundup Plus 3.0.0
 
 Run ant -f development/build.xml release from a clean checkout for a local
 package check. Verify the seven archive entries against CI. No upload or
 tag is performed. Update the version in the build, workflow and CHANGES
-together. Replace the placeholder date only on approval for release.
+together for future releases.
 Extract privately and follow README.md from the archive root.
 
 Roundup Plus requires PHP CLI with IMAP and iconv. Use a private directory
