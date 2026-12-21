@@ -1,5 +1,7 @@
 [COMMON]
 DRY_RUN = true
+; Requires verified TLS, UIDPLUS and CONDSTORE. Test with disposable mail first.
+MOVE_MESSAGES = false
 OVERSIZE = 4096K
 ; Only set $Junk on originals matching this destination when explicitly enabled.
 MARK_JUNK = false

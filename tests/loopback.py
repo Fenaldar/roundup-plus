@@ -91,7 +91,8 @@ def test(home, listener, worker):
     ]:
         (home / "roundup.data").unlink(missing_ok=True)
         (home / "roundup.ini").write_text(
-            f"[COMMON]\nDRY_RUN={dry}\nMARK_JUNK={junk}\nMARK_SPAM_HEADER={header}\n[ACCOUNT]\n"
+            f"[COMMON]\nDRY_RUN={dry}\nMOVE_MESSAGES={dry and header}\n"
+            f"MARK_JUNK={junk}\nMARK_SPAM_HEADER={header}\n[ACCOUNT]\n"
             f'Demo="imaps://localhost:{port} fixture placeholder"\n')
         future = worker.submit(serve, listener, context, reject)
         php = sys.argv[1:] or ["php"]
@@ -106,7 +107,7 @@ def test(home, listener, worker):
         writes = [cmd for cmd in commands if "STORE" in cmd or "COPY" in cmd or "APPEND" in cmd]
         if dry:
             assert "EXAMINE INBOX" in commands and not writes
-            assert ("Would append" if header else "Would copy") in run.stdout
+            assert ("Would move" if header else "Would copy") in run.stdout
         elif header:
             assert writes[:-1] == (["UID STORE 12 +FLAGS ($JUNK)"] if junk else []), writes
             append = writes[-1]

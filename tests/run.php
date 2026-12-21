@@ -25,7 +25,7 @@ function rejects(callable $call): void
     expect(false);
 }
 
-final class Fixture
+class Fixture
 {
     public array $events = [];
     public int $validity = 4;
@@ -149,6 +149,41 @@ $box->events = [];
 processMailbox($box, $routes, options(['DRY_RUN' => 'false', 'MARK_SPAM_HEADER' => 'true']),
     $state, 'key', $save);
 expect(in_array('copy 12 Other', $box->events, true));
+
+expect(!options([])['move']);
+rejects(fn() => options(['MOVE_MESSAGES' => 'typo']));
+$moves = new class extends Fixture {
+    public function move(int $uid, string $target, array $options, array $rules, callable $journal): void
+    {
+        $this->events[] = "move $uid $target";
+        $journal(['source' => $uid]);
+        throw new Failure('Disconnect after removal');
+    }
+
+    public function resume(array $pending, array $options, array $rules, callable $journal): void
+    {
+        $this->events[] = 'resume ' . $pending['source'];
+    }
+};
+$state = $saved = [];
+$live = options(['MOVE_MESSAGES' => 'true', 'DRY_RUN' => 'false']);
+try {
+    processMailbox($moves, $routes, $live, $state, 'key', $save);
+    expect(false);
+} catch (Failure $failure) {
+    expect($state['key']['uid'] === 7 && $state['key']['pending']['source'] === 12);
+}
+$before = $state;
+$moves->events = [];
+processMailbox($moves, $routes, options(['MOVE_MESSAGES' => 'true']), $state, 'key', $save);
+expect($state === $before && $moves->events === ['read 12', 'read 19']);
+rejects(fn() => processMailbox($moves, $routes, options(['DRY_RUN' => 'false']), $state, 'key', $save));
+++ $moves->validity;
+rejects(fn() => processMailbox($moves, $routes, $live, $state, 'key', $save));
+--$moves->validity;
+$moves->events = [];
+processMailbox($moves, $routes, $live, $state, 'key', $save);
+expect($moves->events === ['resume 12', 'read 19'] && $state['key'] === ['validity' => 4, 'uid' => 19]);
 
 $dir = sys_get_temp_dir() . '/roundup-' . bin2hex(random_bytes(8));
 mkdir($dir, 0700);

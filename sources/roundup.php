@@ -207,7 +207,7 @@ function account(string $line): array
     $user = $parts[1] ?? $url['user'] ?? '';
     $password = $parts[2] ?? $url['pass'] ?? '';
     check($user !== '' && $password !== '', 'Missing account credentials');
-    return compact('server', 'prefix', 'user', 'password');
+    return compact('server', 'prefix', 'user', 'password', 'host', 'port', 'scheme');
 }
 
 // Some c-client operations report failures through the error stack only.
@@ -299,18 +299,10 @@ final class Mailbox
         $c = $this->connection;
         $size = $this->overview($uid)->size;
         $head = request('header', fn() => imap_fetchheader($c, $uid, FT_UID));
-        $decoded = iconv_mime_decode_headers($head, ICONV_MIME_DECODE_CONTINUE_ON_ERROR);
-        check((bool)$decoded, 'Header decoding failed');
-        $message = preg_replace('/\r?\n[ \t]+/', ' ', trim($head));
-        foreach ($decoded as $key => $values) {
-            foreach ((array)$values as $value) {
-                $message .= "\r\n$key: $value";
-            }
-        }
         $body = $size < $limit
             ? request('body', fn() => imap_body($c, $uid, FT_UID | FT_PEEK))
             : "OVERSIZE $size";
-        return message_decode_plain($message . "\r\n\r\n" . $body);
+        return filterView($head, $body);
     }
 
     public function junk(int $uid): void
@@ -355,12 +347,45 @@ final class Mailbox
     }
 }
 
+function filterView(string $head, string $body): string
+{
+    $decoded = iconv_mime_decode_headers($head, ICONV_MIME_DECODE_CONTINUE_ON_ERROR);
+    check((bool)$decoded, 'Header decoding failed');
+    $message = preg_replace('/\r?\n[ \t]+/', ' ', trim($head));
+    foreach ($decoded as $key => $values) {
+        foreach ((array)$values as $value) {
+            $message .= "\r\n$key: $value";
+        }
+    }
+    return message_decode_plain($message . "\r\n\r\n" . $body);
+}
+
+require_once __DIR__ . '/move.php';
+
 function processMailbox(object $box, array $rules, array $options, array &$state,
                         string $key, callable $save): void
 {
     [$validity, $messages] = $box->snapshot();
     $cursor = $state[$key] ?? [];
     $last = ($cursor['validity'] ?? null) === $validity ? $cursor['uid'] : 0;
+    $commit = static function (int $uid, ?array $pending = null) use (&$state, $key, $validity, $save) {
+        $next = $state;
+        $next[$key] = compact('validity', 'uid');
+        if ($pending !== null) {
+            $next[$key]['pending'] = $pending;
+        } elseif (!$uid) {
+            unset($next[$key]);
+        }
+        $save($next);
+        $state = $next;
+    };
+    if (isset($cursor['pending']) && !$options['dry']) {
+        check($options['move'] && $cursor['validity'] === $validity, 'Pending move requires original UIDVALIDITY and move mode');
+        $pending = $cursor['pending'];
+        $box->resume($pending, $options, $rules, fn($p) => $commit($last, $p));
+        $last = $pending['source'];
+        $commit($last);
+    }
     foreach ($messages as $uid) {
         if ($uid <= $last) {
             continue;
@@ -371,9 +396,14 @@ function processMailbox(object $box, array $rules, array $options, array &$state
             $append = $options['spam'] === $rule['target'];
             $action = $append ? ($options['dry'] ? 'Would append' : 'Appending')
                 : ($options['dry'] ? 'Would copy' : 'Copying');
+            if ($options['move']) {
+                $action = $options['dry'] ? 'Would move' : 'Moving';
+            }
             echo $action . " rule #{$rule['id']}" . ($append ? ' with X-Spam-Flag: YES' : '')
                 . ($mark ? ' with $Junk' : '') . PHP_EOL;
-            if (!$options['dry']) {
+            if (!$options['dry'] && $options['move']) {
+                $box->move($uid, $rule['target'], $options, $rules, fn($p) => $commit($last, $p));
+            } elseif (!$options['dry']) {
                 if ($mark) {
                     $box->junk($uid);
                 }
@@ -385,10 +415,8 @@ function processMailbox(object $box, array $rules, array $options, array &$state
             }
         }
         if (!$options['dry']) {
-            $next = $state;
-            $next[$key] = ['validity' => $validity, 'uid' => $uid];
-            $save($next);
-            $state = $next;
+            $commit($uid);
+            $last = $uid;
         }
     }
 }
@@ -408,6 +436,7 @@ function flag(array $common, string $key, bool $default): bool
 function options(array $common): array
 {
     $dry = flag($common, 'DRY_RUN', true);
+    $move = flag($common, 'MOVE_MESSAGES', false);
     $target = $common['JUNK_TARGET'] ?? '/Spam';
     $junk = flag($common, 'MARK_JUNK', false) ? folder($target) : null;
     $spam = flag($common, 'MARK_SPAM_HEADER', false) ? folder($target) : null;
@@ -415,7 +444,7 @@ function options(array $common): array
         'Invalid size limit');
     $limit = (int)$m[1] * ['' => 1, 'K' => 1024, 'M' => 1048576][strtoupper($m[2])];
     check(is_int($limit), 'Size limit overflow');
-    return compact('dry', 'junk', 'spam', 'limit');
+    return compact('dry', 'junk', 'spam', 'limit', 'move');
 }
 
 function privateFile(string $path): string
@@ -451,7 +480,11 @@ function loadState(string $path): array
     check(is_array($state), 'Invalid checkpoint');
     foreach ($state as $cursor) {
         foreach (['validity', 'uid'] as $field) {
-            check(is_int($cursor[$field] ?? null) && $cursor[$field] > 0, 'Invalid checkpoint entry');
+            $minimum = $field === 'uid' && isset($cursor['pending']) ? 0 : 1;
+            check(is_int($cursor[$field] ?? null) && $cursor[$field] >= $minimum, 'Invalid checkpoint entry');
+        }
+        if (isset($cursor['pending'])) {
+            validatePending($cursor['pending'], $cursor['uid']);
         }
     }
     return $state;
@@ -523,7 +556,7 @@ function runRoundup(string $dir, callable $open): int
             foreach ($sources as $source => $filters) {
                 try {
                     $key = hash('sha256', serialize([$account['server'], $account['user'], $source]));
-                    $box = $open($account, (string)$source, $options['dry']);
+                    $box = $open($account, (string)$source, $options['dry'], $options['move']);
                     try {
                         processMailbox($box, $filters, $options, $state, $key,
                             fn($next) => saveState($path, $next));
@@ -560,7 +593,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     try {
         check(extension_loaded('imap') && extension_loaded('iconv'), 'Require IMAP and iconv');
         $result = runRoundup(getenv('ROUNDUP_HOME') ?: __DIR__,
-            fn($account, $source, $dry) => new Mailbox($account, $source, $dry));
+            fn($account, $source, $dry, $move) => $move && !$dry
+                ? new MoveMailbox($account, $source) : new Mailbox($account, $source, $dry));
         exit($result);
     } catch (Throwable $error) {
         reportFailure($error);

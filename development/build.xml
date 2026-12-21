@@ -107,6 +107,7 @@
       <fileset dir="${workspace.sources}">
         <include name="${ant.project.name}.filter.example"/>
         <include name="${ant.project.name}.php"/>
+        <include name="move.php"/>
         <include name="${ant.project.name}.ini.example"/>
       </fileset>
     </copy>

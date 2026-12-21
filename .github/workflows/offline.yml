@@ -16,6 +16,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y php8.3-cli php8.3-imap
           php8.3 -l sources/roundup.php
+          php8.3 -l sources/move.php
           php8.3 -l tests/run.php
           php8.3 tests/run.php
           python3 tests/loopback.py php8.3
+          python3 tests/moves.py php8.3
