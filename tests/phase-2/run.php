@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 use Roundup\Profiles\{Action, BrandDetector, DecisionReport, Engine, InvalidSender,
-    ListMatcher, MailboxPolicy, Normalize, Profile, Sender, SenderParser, Stage};
+    ListMatcher, MailboxPolicy, Normalize, Profile, MailboxAddress, SenderParser, Stage};
 
 require_once __DIR__ . '/../../sources/profiles/Configuration.php';
 
@@ -90,7 +90,7 @@ verify(Normalize::address(fixture(95))->domain === 'bucher.rp2.test', 'RP2-095 d
 $fake = new class implements ListMatcher, BrandDetector {
     public array $calls = [];
     public string $hit = '';
-    public function matches(Sender $sender, array $entries): bool
+    public function matches(MailboxAddress $sender, array $entries): bool
     {
         $this->calls[] = $entries[0];
         return $this->hit === $entries[0];

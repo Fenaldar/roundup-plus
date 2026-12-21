@@ -1,4 +1,4 @@
-# Acceptance review for Phase 2.0
+# Acceptance review through Phase 2.1
 
 [Original German catalog](test-catalog.md), RP2-001 through RP2-126.
 Source SHA-256: `82050340ee221f0d9d52c2c7a3628a9c54dd26111c07f4c719583a0d2793f405`.
@@ -7,14 +7,14 @@ fixtures below are proposals. None replaces a catalog expectation.
 
 ## Coverage by area
 
-| IDs | Phase 2.0 evidence | Acceptance still needed |
+| IDs | Current evidence | Acceptance still needed |
 | --- | --- | --- |
 | RP2-001–007 | Fixture addresses drive suffix/default tests | Complete profile A with all matchers |
 | RP2-008–027 | Typed list configuration and injected priority tests | Address, exact, tree, mailbox and overlap matching |
 | RP2-028–056 | Brand selection and detector boundary | Actual display-name tests for all nine brands |
 | RP2-057–065 | Legacy PHP and TLS suites remain regression gates | Profile-driven synthetic transport, attachment, flag, retry and failure assertions |
 | RP2-066–079 | Shared profile references, switches, empty lists and independent defaults | Full A–H matrix and specific reasons |
-| RP2-080–098 | MIME decoding, missing/duplicate From, lists, Reply-To, embedded address and IDN components | Full matcher outcomes and more parser variants |
+| RP2-080–098 | All 19 fixtures run through the sender and decision path with injected probes | Repeat with production list and brand matchers |
 | RP2-099–112 | Boundary and title questions below | ING detection and Amazon tree tests |
 | RP2-113–126 | Private-file integration tests exercise validation, deduplication and valid overlaps | Matcher decisions, affected-scope policy and exactly one successful delivery |
 
@@ -23,6 +23,33 @@ An assertion count is not a count of accepted rows. For each future test
 record ID, alias, enabled stages, expected and actual action and reason,
 transport mode and evidence of side effects separately. Restore input state
 between cases except the second pass in RP2-065.
+
+## Phase 2.1 sender coverage
+
+[Sender tests](sender.php) read the supplied rows and verify ID continuity,
+action, reason for decisive outcomes and exact inputs to synthetic matchers.
+Each diagnostic must stop before any matcher runs. These are parser and
+decision-contract tests. They do not prove the future production matchers.
+
+| Catalog IDs | Evidence |
+| --- | --- |
+| RP2-080–081 | Encoded ING name, actual host, simulated brand mismatch or exact whitelist |
+| RP2-082–083 | Empty display and real suffix/default decisions |
+| RP2-084–087 | Missing, duplicate, list and invalid From with unrelated Sender and Return-Path |
+| RP2-088–090 | Conflicting Reply-To and brand text in the local part cannot supply policy identity |
+| RP2-091–092 | Same host with different display names in the open policy |
+| RP2-093–096 | Unicode/Punycode equivalence, ASCII lookalike and invalid A-label |
+| RP2-097–098 | Quoted display addresses cannot supply list or authorized brand host identity |
+
+CI runs with both intl and mbstring, each individually and neither.
+RP2-093 and 094 require intl for their catalog inbox result. Without intl
+the safety test expects review before any matcher call, so two matcher
+input assertions are inapplicable. These fallback expectations do not
+replace the original catalog. Additional tests cover malformed MIME,
+encoded controls, folds, injection, size limits, escaped quotes, Unicode
+composition, case and quoted local parts. The CLI test keeps a sentinel
+checkpoint intact even on review. Live UID blocking remains an integration
+requirement.
 
 ## Decisions to confirm before expanding the engine
 
@@ -65,8 +92,7 @@ between cases except the second pass in RP2-065.
    and invalid-input review. Add mixed case, bidi, alternate separators and
    transitional mapping differences. PHP 8.3 preview needs iconv and uses
    intl/ICU for IDNs. Test with and without intl. Missing support must never
-   turn an IDN into a default inbox decision. Decide SMTPUTF8 local parts
-   separately. No DNS or similarity service. Full Unicode brand handling may
+   turn an IDN into a default inbox decision. Phase 2.1 supports NFC UTF-8 local parts without case folding. No DNS or similarity service. Full Unicode brand handling may
    need mbstring and intl in a later phase.
 7. **Priorities and switches (RP2-023–026, 066–079, 126).** RP2-070 attributes
    spam to a domain restriction. A positive suffix rule that misses yields

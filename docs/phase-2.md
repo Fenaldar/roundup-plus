@@ -1,4 +1,4 @@
-# Phase 2.0 filter architecture
+# Phase 2.1 filter architecture
 
 This checkout adds an offline preview for synthetic headers. The 3.0.0 CLI,
 Ant installation ZIP and private roundup.ini, roundup.filter and roundup.data
@@ -9,7 +9,7 @@ has no operation for writing mail, setting flags or advancing a checkpoint.
 ## Run a preview on Linux
 
 From a private checkout with 64-bit PHP 8.3 CLI and iconv, run the following
-in a fresh private directory. Install intl for IDN support. No network
+in a fresh private directory. Install intl for Unicode and IDN support. No network
 connection or PHP IMAP module is needed for this command.
 
 ```sh
@@ -80,23 +80,75 @@ files atomically. No editor or writer ships here. Limits are 1 MiB per file,
 4 MiB total input and 10,000 strings per array. Those limits bound input
 bytes, not total PHP memory. Keep the directory out of version control.
 
+## Sender identity and normalization
+
+The parser handles a conservative single-mailbox subset of
+[RFC 5322](https://www.rfc-editor.org/rfc/rfc5322.html#section-3.4),
+[RFC 2047](https://www.rfc-editor.org/rfc/rfc2047.html#section-5) encoded
+words and [RFC 6532](https://www.rfc-editor.org/rfc/rfc6532.html#section-3.1)
+UTF-8 headers. It does not authenticate a sender.
+
+1. Supply only the original CRLF header block through its first terminating
+   blank line. The limits are 256 KiB overall, 998 bytes per physical line
+   excluding CRLF and 8 KiB for the unfolded From field value. Bare CR or LF,
+   body bytes, control characters, orphan continuations, suspicious folded
+   address fields and multiple From fields cause review.
+2. Parse a bare address or an optional display phrase and angle address.
+   Quoted pairs, comments nested up to eight levels, and quoted local parts
+   are handled before decoding. A quoted display name may contain a comma,
+   an address or angle brackets. Comments have no identity role. Missing
+   display names produce an empty string. Missing From, mailbox lists,
+   groups, obsolete routes, address literals and unsupported syntax require
+   review, even with a valid Sender or Reply-To field.
+3. DisplayName decodes each Base64 or Q word separately with canonical
+   padding, strict escape validation, a 75-byte limit and lossless charset
+   conversion. Whitespace between adjacent encoded words is dropped. The
+   supported charsets are UTF-8, US-ASCII, ISO-8859-1, ISO-8859-15 and
+   Windows-1252. Unknown charsets, encoded words inside quotes or comments,
+   broken words and decoded controls require review. The decoded phrase
+   is NFC-normalized and never parsed again as a mailbox.
+4. Normalize applies the same address rules to configuration and mail.
+   Domain names compare in lowercase ASCII. Unicode and xn-- labels use
+   nontransitional UTS #46 with STD3, bidi and context checks and an
+   A-label round trip. IDNA separator equivalents map to dots. Trailing
+   dots, single-label hosts, numeric final labels and disallowed invisible
+   characters require review. There is no DNS, accent stripping or visual
+   similarity lookup.
+5. The local part retains case, dots and plus tags. Redundant quoting and
+   escapes are removed when equivalent, while a local part containing
+   spaces or @ remains quoted. UTF-8 local parts must already be NFC to
+   avoid silently changing mailbox identity. Empty and noncanonical local
+   parts require review. Limits are 64 bytes for the supplied local part,
+   253 for the ASCII domain and 254 for the normalized address.
+
+Only MailboxAddress (local and domain) reaches ListMatcher. The decoded
+display name is available only to BrandDetector together with the actual
+From domain and brand settings. Reply-To is a reply destination and Sender
+is a separate header. Both are ignored for policy. Return-Path is also
+ignored. The SMTP envelope is outside this API. None can replace From.
+This narrows the experimental Phase 2.0 matcher interface. It does not
+change any 3.0.0 code or saved state.
+
+### PHP 8.3 extensions
+
+The operator confirmed PHP 8.3.37 CLI with iconv, intl and mbstring on
+ALL-INKL. Preview checks use local synthetic data only.
+
+| Extension | Use | Behavior when absent |
+| --- | --- | --- |
+| iconv | MIME charset conversion | Preview exits 1 before evaluation |
+| intl | NFC and ICU IDNA | ASCII still works. Non-ASCII sender data and xn-- domains require review. Unsupported IDN configuration aborts loading. |
+| mbstring | UTF-8 validity via mb_check_encoding | PCRE UTF-8 validation with the same rejection policy |
+
+An ICU or charset implementation change can affect supported input.
+Controls, bidi overrides, zero-width format characters and variation
+selectors are conservatively rejected, even in otherwise valid names.
+
 ## Evaluation contract
 
-1. SenderParser accepts a single raw CRLF header block ending in a blank line
-   (256 KiB maximum, 998 bytes per line). It unfolds continuations, requires
-   one From field with one mailbox, and decodes the display name separately.
-   Reply-To, Sender, subject and body never supply identity. The parser is
-   conservative. Unsupported comments, groups, address lists, quoted local
-   parts, SMTPUTF8 local parts and complex quoting require review. From is
-   a claim, not proof of authentication.
-2. Normalize applies the same domain rules to config and mail. ASCII labels
-   compare in lowercase. Unicode and xn-- labels go through local UTS #46
-   nontransitional ASCII conversion with STD3, bidi and context checks.
-   Missing intl gives a configuration error for IDN entries or review for
-   IDN mail. No DNS, transliteration or confusable matching occurs.
-3. Engine evaluates enabled stages in fixed order. The first decisive match
-   ends evaluation. Blacklist ties currently prefer local for reporting.
-   Sender validation and the default cannot be disabled.
+Engine evaluates enabled stages in fixed order. The first decisive match
+ends evaluation. Blacklist ties currently prefer local for reporting.
+Sender validation and the default cannot be disabled.
 
 | Stage | Decisive result |
 | --- | --- |
@@ -123,8 +175,10 @@ first-match order. The preview runs only profiles. There is no implicit
 fallback or combined chain. Before integration, approve an explicit per-source
 selection with legacy as the default. Reject conflicting modes. A profile
 diagnostic must never fall through to legacy, change a flag, deliver mail
-or be marked as a completed move. Decide how unresolved diagnostics block
-or defer a UID before enabling any checkpoint integration.
+or be marked as a completed move. The preview has no checkpoint writer.
+A future adapter must stop at an unresolved review UID and must not
+advance the source cursor to or past it. Resume only after explicit
+resolution. No live profile adapter exists in this phase.
 
 A future transport adapter must request the original header via PEEK,
 preserve dry-run, validate route cycles and target folders, and re-evaluate
@@ -136,8 +190,7 @@ does not remove IMAP races or guarantee exactly-once delivery.
 
 ## Implementation plan
 
-* **2.1** Finalize the supported sender grammar and MIME decoding. Add the
-  remaining negative sender, IDN, missing-extension and normalization vectors.
+* **2.1** Sender parsing, MIME decoding and normalization are covered by the offline suite below.
 * **2.2** Implement exact address, exact domain and domain-tree list matching.
   Run conflict, duplicate and mailbox isolation cases with real matchers.
 * **2.3** Implement display-name brand checks after approval of token
@@ -151,9 +204,19 @@ does not remove IMAP races or guarantee exactly-once delivery.
 
 ## Repeat the checks
 
-On Linux from the repository root, run `php tests/phase-2/run.php` with
-and without intl, then `php tests/phase-2/config.php`. The latter creates
-temporary private files and runs the CLI as a subprocess. CI also runs
-the original PHP and TLS loopback tests and verifies the legacy archive.
+Run these commands from the repository root on Ubuntu with PHP 8.3 and
+the indicated modules installed. The -n variants assume shared modules.
+
+```sh
+php8.3 tests/phase-2/run.php
+php8.3 tests/phase-2/config.php
+php8.3 tests/phase-2/sender.php intl/mb
+php8.3 -n -d extension=iconv -d extension=intl tests/phase-2/sender.php intl/no-mb
+php8.3 -n -d extension=iconv -d extension=mbstring tests/phase-2/sender.php no-intl/mb
+php8.3 -n -d extension=iconv tests/phase-2/sender.php no-intl/no-mb
+```
+
+CI also repeats the profile and configuration suites without intl or mbstring,
+then runs both TLS loopback suites and checks the legacy ZIP.
 
 See the [catalog review](../tests/phase-2/review.md) for open decisions.

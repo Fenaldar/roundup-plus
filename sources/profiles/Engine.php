@@ -65,7 +65,7 @@ final class DecisionReport
 
 interface ListMatcher
 {
-    public function matches(Sender $sender, array $entries): bool;
+    public function matches(MailboxAddress $sender, array $entries): bool;
 }
 
 interface BrandDetector
@@ -99,7 +99,7 @@ final readonly class Engine
                 Stage::Brands => !$profile->brands ? false : $this->brands?->impersonates(
                     $sender->display, $sender->domain, $profile->brands),
                 default => empty($policy->lists[$stage->value]) ? false :
-                    $this->lists?->matches($sender, $policy->lists[$stage->value]),
+                    $this->lists?->matches($sender->mailbox(), $policy->lists[$stage->value]),
             };
             if ($match === null) {
                 return new Decision(Action::Review, 'unavailable-' . $stage->value);

@@ -38,6 +38,14 @@ try {
     invalid('shared.list entry 1'); // RP2-113
     file_put_contents($list, '["exact:*"]');
     invalid('shared.list entry 1'); // RP2-114
+    file_put_contents($list, '["exact:bücher.rp2.test","exact:XN--BCHER-KVA.RP2.TEST"]');
+    if (extension_loaded('intl')) {
+        $idn = Loader::load($dir);
+        test(count($idn->warnings) === 1 && $idn->mailbox('A')->lists['central-whitelist']
+            === ['exact:xn--bcher-kva.rp2.test'], 'canonical IDN config');
+    } else {
+        invalid('intl-required');
+    }
     file_put_contents($list, '["exact:partner.rp2.test","exact:PARTNER.RP2.TEST","tree:partner.rp2.test"]');
     $cfg = Loader::load($dir);
     test(count($cfg->warnings) === 1 && count($cfg->mailbox('A')->lists['central-whitelist']) === 2,
@@ -108,6 +116,7 @@ try {
     invalid('0600');
     unlink($list);
     copy(__DIR__ . '/../../examples/shared.list.example', $list);
+    file_put_contents("$dir/roundup.data", 'synthetic checkpoint');
     $before = scandir($dir);
     foreach ([[$de, 0, 'suffix'], ["From: private@@example.de\r\n\r\n", 2, 'invalid-address']] as [$input,$code,$reason]) {
         $child = proc_open([PHP_BINARY, __DIR__ . '/../../sources/profile-preview.php', $dir, 'A'],
@@ -119,7 +128,8 @@ try {
         fclose($pipes[1]);
         fclose($pipes[2]);
         test(proc_close($child) === $code && $err === '' && !str_contains($out, '@')
-            && json_decode($out, true)['reason'] === $reason && scandir($dir) === $before, 'offline CLI');
+            && json_decode($out, true)['reason'] === $reason && scandir($dir) === $before
+            && file_get_contents("$dir/roundup.data") === 'synthetic checkpoint', 'offline CLI');
     }
 } finally {
     foreach (glob("$dir/*") as $file) {

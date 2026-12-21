@@ -3,28 +3,71 @@ declare(strict_types=1);
 
 namespace Roundup\Profiles;
 
+require_once __DIR__ . '/DisplayName.php';
+
 final class InvalidSender extends \RuntimeException {}
+
+// List rules receive only this value. Never pass display text or message headers.
+final readonly class MailboxAddress
+{
+    public function __construct(public string $local, public string $domain) {}
+}
 
 final readonly class Sender
 {
     public function __construct(public string $local, public string $domain, public string $display) {}
+
+    public function mailbox(): MailboxAddress
+    {
+        return new MailboxAddress($this->local, $this->domain);
+    }
 }
 
 final class Normalize
 {
+    public static function unicode(string $value): string
+    {
+        $valid = function_exists('mb_check_encoding')
+            ? mb_check_encoding($value, 'UTF-8') : preg_match('//u', $value);
+        if (!$valid || preg_match('/[\p{C}\p{Zl}\p{Zp}\x{034F}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]/u', $value)) {
+            throw new InvalidSender('invalid-unicode');
+        }
+        if (!preg_match('/[^\x00-\x7f]/', $value)) {
+            return $value;
+        }
+        if (!class_exists(\Normalizer::class)) {
+            throw new InvalidSender('intl-required');
+        }
+        $normalized = \Normalizer::normalize($value, \Normalizer::FORM_C);
+        if ($normalized === false) {
+            throw new InvalidSender('invalid-unicode');
+        }
+        return $normalized;
+    }
+
     public static function domain(string $input, bool $suffix = false): string
     {
-        if ($input === '' || strlen($input) > 1024 || !preg_match('//u', $input)
-            || preg_match('/[\p{C}\p{Z}]/u', $input)) {
+        if ($input === '' || strlen($input) > 1024) {
+            throw new InvalidSender('invalid-domain');
+        }
+        $input = self::unicode($input);
+        if (preg_match('/\p{Z}/u', $input)) {
             throw new InvalidSender('invalid-domain');
         }
         if (preg_match('/[^\x00-\x7f]|(?:^|\.)xn--/i', $input)) {
-            if (!function_exists('idn_to_ascii')) {
+            if (!function_exists('idn_to_ascii') || !function_exists('idn_to_utf8')) {
                 throw new InvalidSender('intl-required');
             }
-            $flags = IDNA_NONTRANSITIONAL_TO_ASCII | IDNA_USE_STD3_RULES | IDNA_CHECK_BIDI | IDNA_CHECK_CONTEXTJ;
-            $input = idn_to_ascii($input, $flags, INTL_IDNA_VARIANT_UTS46, $info);
+            $flags = IDNA_USE_STD3_RULES | IDNA_CHECK_BIDI | IDNA_CHECK_CONTEXTJ;
+            $input = idn_to_ascii($input, $flags | IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46, $info);
             if ($input === false || $info['errors'] !== 0) {
+                throw new InvalidSender('invalid-idn');
+            }
+            // Validate the Unicode form too, even for an ASCII-only A-label.
+            $decoded = idn_to_utf8($input, $flags | IDNA_NONTRANSITIONAL_TO_UNICODE, INTL_IDNA_VARIANT_UTS46, $info);
+            if ($decoded === false || $info['errors'] !== 0
+                || idn_to_ascii(self::unicode($decoded), $flags | IDNA_NONTRANSITIONAL_TO_ASCII,
+                    INTL_IDNA_VARIANT_UTS46) !== $input) {
                 throw new InvalidSender('invalid-idn');
             }
         }
@@ -39,26 +82,61 @@ final class Normalize
         return strtolower($input);
     }
 
-    public static function address(string $address, string $display = ''): Sender
+    public static function address(string $address): MailboxAddress
     {
-        $parts = explode('@', $address);
-        if (count($parts) !== 2 || strlen($parts[0]) > 64
-            || !preg_match('/^[a-z0-9!#$%&\'*+\/=?^_{}|~.-]+$/iD', $parts[0])
-            || str_contains($parts[0], '..') || trim($parts[0], '.') !== $parts[0]) {
+        $separator = strrpos($address, '@');
+        if (!$separator || $separator > 64 || str_contains($address, '=?')) {
             throw new InvalidSender('invalid-address');
         }
-        $domain = self::domain($parts[1]);
-        if (strlen($parts[0] . '@' . $domain) > 254) {
+        $local = substr($address, 0, $separator);
+        // Never case-fold or silently rewrite a non-NFC local part into another identity.
+        if (self::unicode($local) !== $local) {
+            throw new InvalidSender('noncanonical-local');
+        }
+        if ($local[0] === '"') {
+            if (!preg_match('/^"(?:[^"\\\\]|\\\\[ -~])+"$/uD', $local)) {
+                throw new InvalidSender('invalid-address');
+            }
+            $content = preg_replace('/\\\\([ -~])/', '$1', substr($local, 1, -1));
+            $local = self::atom($content) ? $content : '"' . addcslashes($content, "\\\"") . '"';
+        } elseif (!self::atom($local)) {
             throw new InvalidSender('invalid-address');
         }
-        return new Sender($parts[0], $domain, $display);
+        $domain = self::domain(substr($address, $separator + 1));
+        if (strlen($local . '@' . $domain) > 254) {
+            throw new InvalidSender('invalid-address');
+        }
+        return new MailboxAddress($local, $domain);
+    }
+
+    private static function atom(string $value): bool
+    {
+        return !str_contains($value, '..') && trim($value, '.') === $value
+            && !preg_match('/\p{Z}/u', $value)
+            && preg_match('/^[a-z0-9!#$%&\'*+\/=?^_{}|\x60~.\x{80}-\x{10ffff}-]+$/iuD', $value);
     }
 }
 
 final class SenderParser
 {
-    // One raw header block, including its terminating blank line. Never a decoded filter view.
     public function parse(string $headers): Sender
+    {
+        $tokens = self::tokens(self::from($headers));
+        $count = count($tokens);
+        $display = '';
+        if ($count >= 5 && $tokens[$count - 5] === '<' && $tokens[$count - 1] === '>') {
+            $display = DisplayName::decode(array_slice($tokens, 0, -5));
+            $tokens = array_slice($tokens, -4, 3);
+        }
+        if (count($tokens) !== 3 || $tokens[1] !== '@') {
+            throw new InvalidSender('invalid-address');
+        }
+        $address = Normalize::address(implode('', $tokens));
+        return new Sender($address->local, $address->domain, $display);
+    }
+
+    // Only the raw header block is accepted. Unfold by removing CRLF, retaining WSP.
+    private static function from(string $headers): string
     {
         if (strlen($headers) > 262144 || !str_ends_with($headers, "\r\n\r\n")
             || strpos($headers, "\r\n\r\n") !== strlen($headers) - 4) {
@@ -71,63 +149,88 @@ final class SenderParser
                 throw new InvalidSender('invalid-header-line');
             }
             if (preg_match('/^[ \t]/', $line)) {
-                if ($field === null || trim($line) === '' || preg_match('/^\s*from\s*:/i', $line)) {
+                if ($field === null || trim($line) === ''
+                    || preg_match('/^[ \t]+(?:from|reply-to|sender|return-path|cc|bcc|to|subject)[ \t]*:/i', $line)) {
                     throw new InvalidSender('ambiguous-fold');
                 }
                 if ($field === 'from') {
-                    $from .= ' ' . trim($line);
+                    $from .= $line;
                 }
-                continue;
-            }
-            if (!preg_match('/^([!-9;-~]+):(.*)$/D', $line, $match)) {
-                throw new InvalidSender('invalid-field');
-            }
-            $field = strtolower($match[1]);
-            if ($field === 'from') {
-                if ($from !== null) {
-                    throw new InvalidSender('multiple-from');
+            } else {
+                if (!preg_match('/^([!-9;-~]+):(.*)$/D', $line, $match)) {
+                    throw new InvalidSender('invalid-field');
                 }
-                $from = trim($match[2]);
+                $field = strtolower($match[1]);
+                if ($field === 'from') {
+                    if ($from !== null) {
+                        throw new InvalidSender('multiple-from');
+                    }
+                    $from = $match[2];
+                }
+            }
+            if (strlen($from ?? '') > 8192) {
+                throw new InvalidSender('from-too-long');
             }
         }
-        if ($from === null || $from === '') {
+        if ($from === null || trim($from) === '') {
             throw new InvalidSender('missing-from');
         }
-        $from = trim($from);
-        if (!str_contains($from, '<')) {
-            return Normalize::address($from);
-        }
-        if (!preg_match('/^([^<>]*)<([^<>]+)>$/D', $from, $match)) {
-            throw new InvalidSender('ambiguous-mailbox');
-        }
-        $name = trim($match[1]);
-        if (preg_match('/^"([^"\\\\]*)"$/D', $name, $quoted)) {
-            $name = $quoted[1];
-        } elseif (strpbrk($name, "\"\\,;:@()[]") !== false) {
-            throw new InvalidSender('ambiguous-display');
-        }
-        if (str_contains($name, '=?')) {
-            // Accept complete encoded words only. iconv can silently skip damaged base64.
-            foreach (preg_split('/[ \t]+/', $name) as $word) {
-                if (!str_contains($word, '=?')) {
-                    continue;
-                }
-                if (!preg_match('/^=\?[a-z0-9._-]+\?([bq])\?([!-~]+)\?=$/iD', $word, $encoded)
-                    || str_contains($encoded[2], '?')
-                    || (strtolower($encoded[1]) === 'b'
-                        ? base64_decode($encoded[2], true) === false
-                        : preg_match('/=(?![0-9a-f]{2})/i', $encoded[2]))) {
-                    throw new InvalidSender('invalid-encoding');
-                }
+        return trim($from);
+    }
+
+    // Delimiters in quoted strings or comments cannot change mailbox structure.
+    private static function tokens(string $text): array
+    {
+        $result = [];
+        $length = strlen($text);
+        for ($i = 0; $i < $length;) {
+            $c = $text[$i];
+            if ($c === ' ' || $c === "\t") {
+                ++$i;
+                continue;
             }
-            $name = @iconv_mime_decode($name, ICONV_MIME_DECODE_STRICT, 'UTF-8');
-            if ($name === false || $name === '' || str_contains($name, '=?')) {
-                throw new InvalidSender('invalid-encoding');
+            if ($c === '(' || $c === '"') {
+                $start = $i++;
+                $depth = 1;
+                while ($i < $length && $depth > 0) {
+                    $byte = $text[$i++];
+                    if ($byte === '\\') {
+                        if ($i === $length || ord($text[$i++]) > 126) {
+                            throw new InvalidSender('invalid-escape');
+                        }
+                    } elseif ($c === '(' && $byte === '(') {
+                        if (++$depth > 8) {
+                            throw new InvalidSender('comment-depth');
+                        }
+                    } elseif ($byte === ($c === '(' ? ')' : '"')) {
+                        --$depth;
+                    }
+                }
+                $raw = substr($text, $start, $i - $start);
+                if ($depth || str_contains($raw, '=?')) {
+                    throw new InvalidSender('invalid-quoted-text');
+                }
+                if ($c === '"' && (($start && !str_contains(" \t)<", $text[$start - 1]))
+                    || ($i < $length && !str_contains(" \t(@<", $text[$i])))) {
+                    throw new InvalidSender('ambiguous-quote');
+                }
+                if ($c === '(') {
+                    Normalize::unicode(str_replace("\t", ' ', $raw));
+                } else {
+                    $result[] = $raw;
+                }
+            } elseif (str_contains('<>@', $c)) {
+                $result[] = $c;
+                ++$i;
+            } else {
+                $size = strcspn($text, " \t()<>@,;:\\\"[]", $i);
+                if (!$size) {
+                    throw new InvalidSender('ambiguous-mailbox');
+                }
+                $result[] = substr($text, $i, $size);
+                $i += $size;
             }
         }
-        if (!preg_match('//u', $name) || preg_match('/\p{C}/u', $name)) {
-            throw new InvalidSender('invalid-display');
-        }
-        return Normalize::address($match[2], $name);
+        return $result;
     }
 }
