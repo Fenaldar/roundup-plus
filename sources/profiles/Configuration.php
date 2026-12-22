@@ -7,12 +7,19 @@ require_once __DIR__ . '/Engine.php';
 
 final class ConfigError extends \RuntimeException {}
 
+enum Mode: string
+{
+    case Legacy = 'legacy';
+    case Profile = 'profile';
+}
+
 final readonly class Configuration
 {
     public function __construct(
         private array $mailboxes,
         public array $warnings,
         public array $deliveryPlans,
+        public array $modes = [],
     ) {}
 
     public function mailbox(string $alias): MailboxPolicy
@@ -25,7 +32,7 @@ final class Loader
 {
     private const SCHEMA = [
         'central' => ['whitelist', 'blacklist'],
-        'mailbox' => ['profile', 'whitelist', 'blacklist'],
+        'mailbox' => ['engine', 'profile', 'whitelist', 'blacklist'],
         'profile' => ['default', 'enabled', 'suffixes', 'brands'],
         'brand' => ['name', 'hosts', 'titles'],
         'delivery' => ['mode', 'target'],
@@ -182,7 +189,7 @@ final class Loader
     {
         $all = self::sections($text);
         $central = $this->lists($all['central'][''] ?? [], 'central');
-        $names = $brands = $profiles = $mailboxes = $plans = [];
+        $names = $brands = $profiles = $mailboxes = $plans = $modes = [];
         foreach ($all['brand'] ?? [] as $id => $section) {
             $name = $section['name'] ?? null;
             $hosts = $this->entries($section['hosts'] ?? null, "brand $id hosts", true);
@@ -251,6 +258,11 @@ final class Loader
             $profiles[$id] = new Profile(Action::from($default), array_values($enabled), array_keys($suffixes), $selected);
         }
         foreach ($all['mailbox'] as $alias => $section) {
+            $mode = $section['engine'] ?? 'legacy';
+            if (!is_string($mode) || Mode::tryFrom($mode) === null) {
+                throw new ConfigError("Mailbox $alias invalid engine");
+            }
+            $modes[$alias] = Mode::from($mode);
             $ref = $section['profile'] ?? null;
             if (!is_string($ref) || !isset($profiles[strtolower($ref)])) {
                 throw new ConfigError("Mailbox $alias requires a known profile");
@@ -268,6 +280,6 @@ final class Loader
             }
             $plans[$alias] = $plan;
         }
-        return new Configuration($mailboxes, $this->warnings, $plans);
+        return new Configuration($mailboxes, $this->warnings, $plans, $modes);
     }
 }

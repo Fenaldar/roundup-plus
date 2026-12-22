@@ -16,15 +16,7 @@ function verify(bool $condition, string $test): void
     }
 }
 
-$catalog = file_get_contents(__DIR__ . '/test-catalog.md');
-preg_match_all('/^\| RP2-(\d{3}) \| (.*)$/m', $catalog, $rows);
-verify(array_map('intval', $rows[1]) === range(1, 126), 'all catalog IDs in order');
-function fixture(int $id): string
-{
-    global $rows;
-    $fields = explode(' | ', $rows[2][$id - 1]);
-    return trim($fields[1], chr(96));
-}
+require __DIR__ . '/catalog.php';
 
 $parser = new SenderParser();
 $engine = new Engine();
@@ -124,4 +116,7 @@ verify($injected->evaluate($all, "From: invalid\r\n\r\n")->action === Action::Re
 verify((new Engine(lists: null))->evaluate($all, $header)->reason === 'unavailable-local-blacklist', 'missing matcher');
 verify($injected->evaluate($open, $header)->reason === 'default' && !$fake->calls, 'disabled filters');
 require __DIR__ . '/lists.php';
+if ($intl) {
+    require __DIR__ . '/acceptance.php';
+}
 echo "$count offline profile assertions passed\n";
