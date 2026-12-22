@@ -7,6 +7,7 @@ use Roundup\Profiles\{Action, BrandTrace, Configuration, DisplayBrandDetector, E
     InvalidSender, MailboxPolicy, Profile, SenderParser, Stage};
 
 require_once __DIR__ . '/Samples.php';
+require_once __DIR__ . '/Labels.php';
 require_once __DIR__ . '/ReviewDiagnostics.php';
 require_once __DIR__ . '/../profiles/Configuration.php';
 
@@ -83,12 +84,20 @@ final class Report
         }
     }
 
-    public function write(string $output, array $datasets, bool $compare = false): void
+    public static function newDirectory(string $output): void
     {
         demand(str_starts_with($output, '/') && basename($output) !== ''
             && !in_array(basename($output), ['.', '..'], true), 'output-path');
         $parent = privatePath(dirname($output), true);
         demand("$parent/" . basename($output) === $output && mkdir($output, 0700), 'new-directory-required');
+    }
+
+    public function write(string $output, array $datasets, bool $compare = false, ?Labels $labels = null): void
+    {
+        self::newDirectory($output);
+        $audit = $labels ? new Csv("$output/assignments.csv", [
+            'original_dataset','source','sha256','dataset','sample_id','basis','status',
+        ]) : null;
         $runs = $compare ? ["$output/baseline"=>clone $this, "$output/optimized"=>clone $this] : [$output=>$this];
         foreach ($runs as $dir => $run) {
             $run->parser = new SenderParser($dir === "$output/baseline");
@@ -103,14 +112,24 @@ final class Report
         }
         foreach ($datasets as $dataset => $path) {
             $number = 0;
-            foreach (Samples::read($path, $compare) as $name => $raw) {
+            foreach (Samples::read($path, $compare || $labels !== null, $labels !== null) as $name => [$raw,$hash]) {
                 $id = sprintf('%s-%05d', $dataset, ++$number);
+                $effective = $dataset;
+                if ($labels) {
+                    $assignment = $labels->assign($hash, $dataset, $name, $audit);
+                    if ($assignment === null) {
+                        continue;
+                    }
+                    [$effective,$id] = $assignment;
+                }
                 foreach ($runs as $run) {
-                    $run->sample($dataset, $id, $name, $raw);
+                    $run->sample($effective, $id, $name, $raw);
                 }
             }
             demand($number > 0, 'empty-dataset');
         }
+        $labels?->validate();
+        $audit?->close();
         foreach ($runs as $dir => $run) {
             $run->details?->close();
             $run->diagnostics?->close();

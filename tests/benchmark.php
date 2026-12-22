@@ -148,6 +148,7 @@ CONF;
         echo "ZIP stream, path and compression tests passed\n";
     }
     require __DIR__ . '/review-diagnostics.php';
+    require __DIR__ . '/benchmark-labels.php';
     symlink("$root/ham/ok.eml", "$root/spam/link.eml");
     invokeBenchmark([$root,'A',"$root/spam","$root/linked"], false);
     echo 'Private benchmark synthetic tests passed on PHP ', PHP_VERSION, ' ICU ', INTL_ICU_VERSION, "\n";

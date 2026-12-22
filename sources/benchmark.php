@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use Roundup\Benchmark\{Failure, Report};
+use Roundup\Benchmark\{Failure, Labels, Report};
 use Roundup\Profiles\{Confusables, ConfigError, Loader};
 use function Roundup\Benchmark\{demand, privatePath};
 
@@ -32,13 +32,29 @@ try {
         Roundup\Benchmark\ReviewDiagnostics::historical($argv[2]);
         exit(0);
     }
+    if (($argv[1] ?? '') === '--inventory' && in_array($argc, [4,5], true)) {
+        $inputs = ['spam'=>$argv[2]];
+        if (isset($argv[4])) {
+            $inputs['legitimate'] = $argv[4];
+        }
+        Labels::inventory($argv[3], $inputs);
+        echo "Private inventory complete.\n";
+        exit(0);
+    }
     $compare = ($argv[1] ?? '') === '--compare-review';
     if ($compare) {
         array_splice($argv, 1, 1);
         --$argc;
     }
+    $labels = null;
+    if (($argv[1] ?? '') === '--labels') {
+        demand($argc >= 7, 'missing-label-arguments');
+        $labels = new Labels($argv[2]);
+        array_splice($argv, 1, 2);
+        $argc -= 2;
+    }
     if ($argc < 5 || $argc > 7) {
-        fwrite(STDERR, "Usage: php benchmark.php [--compare-review] CONFIG_DIR A,B SPAM NEW_OUTPUT [LEGITIMATE|-] [extra.list]\n");
+        fwrite(STDERR, "Usage: php benchmark.php [--compare-review] [--labels FILE] CONFIG_DIR A,B SPAM NEW_OUTPUT [LEGITIMATE|-] [extra.list]\n");
         exit(1);
     }
     $datasets = ['spam'=>$argv[3]];
@@ -48,7 +64,7 @@ try {
     }
     [$config, $extra] = Loader::comparison(privatePath($argv[1], true), $argv[6] ?? null);
     $report = new Report($config, explode(',', $argv[2]), isset($argv[6]) ? $extra : null);
-    $report->write($argv[4], $datasets, $compare);
+    $report->write($argv[4], $datasets, $compare, $labels);
     echo "Private benchmark complete.\n";
 } catch (Throwable $e) {
     $reason = $e instanceof Failure ? $e->getMessage()

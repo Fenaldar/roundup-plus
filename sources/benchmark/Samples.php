@@ -35,7 +35,7 @@ final class Samples
     private const ARCHIVE = 268435456;
     private const HEADER = 262144;
 
-    public static function read(string $path, bool $zipDirectory = false): \Generator
+    public static function read(string $path, bool $zipDirectory = false, bool $identify = false): \Generator
     {
         demand(str_starts_with($path, '/'), 'local-input-required');
         $members = $expanded = 0;
@@ -64,7 +64,7 @@ final class Samples
                 sort($archives, SORT_STRING);
                 foreach ($archives as $archive) {
                     $found = false;
-                    foreach (self::archive($archive, $members, $expanded) as $entry => $header) {
+                    foreach (self::archive($archive, $members, $expanded, $identify) as $entry => $header) {
                         $found = true;
                         yield basename($archive) . '/' . $entry => $header;
                     }
@@ -80,17 +80,17 @@ final class Samples
                     $before = lstat($file);
                     demand($stat['ino'] === $before['ino'] && $stat['dev'] === $before['dev']
                         && $stat['size'] === $size, 'changed-input');
-                    yield basename($file) => self::header($stream, $size);
+                    yield basename($file) => self::header($stream, $size, null, $identify);
                 } finally {
                     fclose($stream);
                 }
             }
         } else {
-            yield from self::archive(privatePath($path, false), $members, $expanded);
+            yield from self::archive(privatePath($path, false), $members, $expanded, $identify);
         }
     }
 
-    private static function archive(string $path, int &$members, int &$total): \Generator
+    private static function archive(string $path, int &$members, int &$total, bool $identify): \Generator
     {
         demand(class_exists(ZipArchive::class), 'zip-extension-required');
         $length = filesize($path);
@@ -138,7 +138,7 @@ final class Samples
                 $stream = $zip->getStreamIndex($i);
                 demand(is_resource($stream), 'zip-stream');
                 try {
-                    yield $name => self::header($stream, $size, $crc);
+                    yield $name => self::header($stream, $size, $crc, $identify);
                 } finally {
                     fclose($stream);
                 }
@@ -150,17 +150,21 @@ final class Samples
 
     // Only the original header is retained. ZIP bodies are streamed through
     // length and CRC checks without parsing, expanding MIME or writing files.
-    private static function header($stream, int $size, ?int $crc = null): string
+    private static function header($stream, int $size, ?int $crc, bool $identify): array
     {
         $prefix = '';
         $header = null;
         $read = 0;
         $hash = hash_init('crc32b');
+        $identity = $identify ? hash_init('sha256') : null;
         while (!feof($stream)) {
             $chunk = fread($stream, min(65536, $size - $read + 1));
             demand($chunk !== false && ($chunk !== '' || feof($stream)), 'input-read');
             $read += strlen($chunk);
             demand($read <= $size, 'expanded-size');
+            if ($identify) {
+                hash_update($identity, $chunk);
+            }
             if ($crc !== null) {
                 hash_update($hash, $chunk);
             }
@@ -174,12 +178,12 @@ final class Samples
                 } elseif (strlen($prefix) >= self::HEADER) {
                     $header = '';
                 }
-                if ($crc === null && $header !== null) {
-                    return $header;
+                if (!$identify && $crc === null && $header !== null) {
+                    return [$header, null];
                 }
             }
         }
         demand($read === $size && ($crc === null || hexdec(hash_final($hash)) === $crc), 'input-integrity');
-        return $header ?? '';
+        return [$header ?? '', $identify ? hash_final($identity) : null];
     }
 }
