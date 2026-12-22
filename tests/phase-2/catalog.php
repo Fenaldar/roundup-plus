@@ -3,16 +3,6 @@ declare(strict_types=1);
 
 use Roundup\Profiles\{Normalize, Stage};
 
-$catalog = file_get_contents(__DIR__ . '/test-catalog.md');
-preg_match_all('/^\| RP2-(\d{3}) \| (.*)$/m', $catalog, $rows);
-verify(array_map('intval', $rows[1]) === range(1, 126), 'all catalog IDs in order');
-function fixture(int $id): string
-{
-    global $rows;
-    $fields = explode(' | ', $rows[2][$id - 1]);
-    return trim($fields[1], chr(96));
-}
-
 // Shared synthetic policies and expected decisions for both runners.
 $central = [
     'central-whitelist' => ['address:freigabe@einzel.rp2.test', 'exact:partner.rp2.test',

@@ -47,6 +47,15 @@ verify($a->evaluate(headersFor(18))->action === Action::Inbox
     && $b->evaluate(headersFor(18))->action === Action::Spam
     && $a->evaluate(headersFor(18))->action === Action::Inbox, 'A B A isolation');
 
+// Enable a local block on A only, with the same central block still present.
+$withLocal = str_replace('[mailbox A]', "[mailbox A]\nblacklist = \"local.list\"", $conf);
+$overlap = new OfflineRoutes(snapshot($dir, ['profiles.conf'=>$withLocal,
+    'local.list'=>['address:' . fixture(20), 'address:' . fixture(1)]] + $base), []);
+verify($overlap->profile('A')->evaluate(headersFor(20))->reason === 'local-blacklist'
+    && $overlap->profile('B')->evaluate(headersFor(20))->reason === 'central-blacklist'
+    && $overlap->profile('A')->evaluate(headersFor(1))->reason === 'local-blacklist'
+    && $overlap->profile('B')->evaluate(headersFor(1))->reason === 'suffix', 'local block priority and isolation');
+
 $raw = headersFor(87);
 $stream = [4=>headersFor(1), 9=>$raw, 13=>headersFor(2)];
 $original = $stream;
