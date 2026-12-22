@@ -5,14 +5,27 @@ namespace Roundup\Profiles;
 
 require_once __DIR__ . '/Confusables.php';
 
+// Optional, per-decision diagnostics for the private benchmark only.
+final class BrandTrace
+{
+    public array $labels = [];
+    public bool $unicode = false;
+    public bool $checked = false;
+}
+
 final class DisplayBrandDetector implements BrandDetector
 {
     private const WORD = '[\p{L}\p{M}\p{N}\p{Pc}]';
+
+    public function __construct(private readonly ?BrandTrace $trace = null) {}
 
     // null means the engine must stop for review before any allow rule.
     public function impersonates(string $display, string $domain, array $brands): ?bool
     {
         $hits = [];
+        if ($this->trace !== null) {
+            $this->trace->checked = true;
+        }
         $checker = new Confusables();
         $uncertain = false;
         $compact = preg_replace('/\p{Zs}{9,}+/u', ' ', $display);
@@ -44,6 +57,9 @@ final class DisplayBrandDetector implements BrandDetector
                 if ($rule['confusables'] ?? false) {
                     $similar = $checker->matches($display, $name);
                     if ($similar === true) {
+                        if ($this->trace !== null) {
+                            $this->trace->unicode = true;
+                        }
                         $hits[] = $rule;
                         break;
                     }
@@ -54,6 +70,9 @@ final class DisplayBrandDetector implements BrandDetector
 
         $spam = false;
         foreach ($hits as $rule) {
+            if ($this->trace !== null) {
+                $this->trace->labels[] = $rule['name'];
+            }
             if (NormalizedListMatcher::matchesHost($domain, $rule['hosts'])) {
                 continue;
             }

@@ -20,6 +20,7 @@ final readonly class Configuration
         public array $warnings,
         public array $deliveryPlans,
         public array $modes = [],
+        public array $profileIds = [],
     ) {}
 
     public function mailbox(string $alias): MailboxPolicy
@@ -45,6 +46,13 @@ final class Loader
 
     public static function load(string $directory): Configuration
     {
+        return self::comparison($directory, null)[0];
+    }
+
+    // One lock and the same file, size, grammar and normalization checks.
+    // The optional list never becomes part of the active Configuration.
+    public static function comparison(string $directory, ?string $extra): array
+    {
         $directory = rtrim($directory, '/');
         clearstatcache();
         if (!str_starts_with($directory, '/') || is_link($directory) || !is_dir($directory)
@@ -57,7 +65,10 @@ final class Loader
         }
         try {
             $loader = new self($directory);
-            return $loader->build($loader->read('profiles.conf'));
+            $snapshot = $loader->build($loader->read('profiles.conf'));
+            $entries = $extra === null ? [] :
+                $loader->lists(['blacklist'=>$extra], 'central')['central-blacklist'];
+            return [$snapshot, $entries];
         } finally {
             fclose($lock);
         }
@@ -189,7 +200,7 @@ final class Loader
     {
         $all = self::sections($text);
         $central = $this->lists($all['central'][''] ?? [], 'central');
-        $names = $brands = $profiles = $mailboxes = $plans = $modes = [];
+        $names = $brands = $profiles = $mailboxes = $plans = $modes = $profileIds = [];
         foreach ($all['brand'] ?? [] as $id => $section) {
             $name = $section['name'] ?? null;
             $hosts = $this->entries($section['hosts'] ?? null, "brand $id hosts", true);
@@ -289,6 +300,7 @@ final class Loader
             if (!is_string($ref) || !isset($profiles[strtolower($ref)])) {
                 throw new ConfigError("Mailbox $alias requires a known profile");
             }
+            $profileIds[$alias] = strtolower($ref);
             $mailboxes[$alias] = new MailboxPolicy($profiles[strtolower($ref)],
                 $central + $this->lists($section, 'local'));
         }
@@ -302,6 +314,6 @@ final class Loader
             }
             $plans[$alias] = $plan;
         }
-        return new Configuration($mailboxes, $this->warnings, $plans, $modes);
+        return new Configuration($mailboxes, $this->warnings, $plans, $modes, $profileIds);
     }
 }

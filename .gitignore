@@ -27,3 +27,8 @@ profiles.conf.*
 *.list
 *.list.*
 !*.list.example
+
+# Offline benchmark inputs and reports
+*.[Ee][Mm][Ll]
+*.[Zz][Ii][Pp]
+*.[Cc][Ss][Vv]
