@@ -40,7 +40,7 @@ final class ReviewDiagnostics
             implode(' ', array_keys($trace->points)),self::explain($reason)]);
     }
 
-    private function increment(string $dataset, string $alias, string $mode, string $extra, string $reason): void
+    private function increment(string $dataset, string $alias, string $mode, int|string $extra, string $reason): void
     {
         $k = implode('|', [$dataset,$alias,$mode,$extra,$reason]);
         $this->counts[$k] = ($this->counts[$k] ?? 0) + 1;

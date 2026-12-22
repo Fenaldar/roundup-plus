@@ -35,14 +35,21 @@ final class Samples
     private const ARCHIVE = 268435456;
     private const HEADER = 262144;
 
-    public static function read(string $path): \Generator
+    public static function read(string $path, bool $zipDirectory = false): \Generator
     {
         demand(str_starts_with($path, '/'), 'local-input-required');
+        $members = $expanded = 0;
         if (is_dir($path)) {
             privatePath($path, true);
             $files = [];
+            $archives = [];
             $total = 0;
             foreach (new \FilesystemIterator($path) as $entry) {
+                if ($zipDirectory && strtolower($entry->getExtension()) === 'zip') {
+                    demand(count($archives) < 64, 'archive-count');
+                    $archives[] = privatePath($entry->getPathname(), false);
+                    continue;
+                }
                 if (strtolower($entry->getExtension()) !== 'eml') {
                     continue;
                 }
@@ -51,6 +58,19 @@ final class Samples
                 demand($size <= self::MESSAGE && ($total += $size) <= self::TOTAL
                     && count($files) < self::COUNT, 'dataset-limit');
                 $files[$file] = $size;
+            }
+            if ($archives) {
+                demand(!$files, 'mixed-eml-and-zip');
+                sort($archives, SORT_STRING);
+                foreach ($archives as $archive) {
+                    $found = false;
+                    foreach (self::archive($archive, $members, $expanded) as $entry => $header) {
+                        $found = true;
+                        yield basename($archive) . '/' . $entry => $header;
+                    }
+                    demand($found, 'empty-archive');
+                }
+                return;
             }
             ksort($files, SORT_STRING);
             foreach ($files as $file => $size) {
@@ -66,11 +86,11 @@ final class Samples
                 }
             }
         } else {
-            yield from self::archive(privatePath($path, false));
+            yield from self::archive(privatePath($path, false), $members, $expanded);
         }
     }
 
-    private static function archive(string $path): \Generator
+    private static function archive(string $path, int &$members, int &$total): \Generator
     {
         demand(class_exists(ZipArchive::class), 'zip-extension-required');
         $length = filesize($path);
@@ -90,7 +110,7 @@ final class Samples
         demand($zip->open($path, ZipArchive::RDONLY | ZipArchive::CHECKCONS) === true, 'invalid-zip');
         try {
             demand($zip->numFiles === $end['count'], 'zip-count');
-            $total = 0;
+            demand(($members += $end['count']) <= self::COUNT, 'dataset-limit');
             $files = [];
             for ($i = 0; $i < $zip->numFiles; ++$i) {
                 $info = $zip->statIndex($i);

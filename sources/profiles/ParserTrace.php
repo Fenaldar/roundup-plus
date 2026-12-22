@@ -29,7 +29,9 @@ final class ParserTrace
             $this->quote = $this->quote || str_contains($text, '"');
             $this->mime = $this->mime || str_contains($text, '=?');
             $this->comment = $this->comment || str_contains($text, '(');
-            $this->inspect($text);
+            if (strlen($text) <= 998) {
+                $this->inspect($text);
+            }
         }
     }
 
@@ -40,7 +42,7 @@ final class ParserTrace
             return;
         }
         // Never reconstruct text from a list of ordinary letters or numbers.
-        preg_match_all('/[\p{M}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\x{00a0}\x{202f}]/u', $text, $matches);
+        preg_match_all('/[\p{M}\x00-\x08\x0a-\x1f\x7f-\x9f\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\x{00a0}\x{202f}]/u', $text, $matches);
         foreach ($matches[0] as $char) {
             if (count($this->points) >= 12) {
                 break;

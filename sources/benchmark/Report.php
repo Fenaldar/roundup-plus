@@ -103,7 +103,7 @@ final class Report
         }
         foreach ($datasets as $dataset => $path) {
             $number = 0;
-            foreach (Samples::read($path) as $name => $raw) {
+            foreach (Samples::read($path, $compare) as $name => $raw) {
                 $id = sprintf('%s-%05d', $dataset, ++$number);
                 foreach ($runs as $run) {
                     $run->sample($dataset, $id, $name, $raw);

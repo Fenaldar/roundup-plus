@@ -63,6 +63,18 @@ if (class_exists(ZipArchive::class)) {
                 === file_get_contents("$root/compare-zip/$revision/$file"), 'diagnostic ZIP equivalence');
         }
     }
+    mkdir("$root/archives", 0700);
+    makeArchive("$root/archives/one.zip", array_slice($cases, 0, 6, true));
+    makeArchive("$root/archives/two.ZIP", array_slice($cases, 6, null, true));
+    $command[3] = "$root/archives";
+    $command[4] = "$root/collection";
+    invokeBenchmark($command, true);
+    ensureBenchmark(readReport("$root/collection/optimized/summary.csv") === $totals
+        && readReport("$root/collection/optimized/review-diagnostics.csv")[0]['source'] === 'one.zip/01.eml',
+        'multi-archive sample accounting');
+    file_put_contents("$root/archives/sample.eml", $cases['01.eml']);
+    $command[4] = "$root/mixed";
+    invokeBenchmark($command, false);
     $command[3] = "$root/bad0.zip";
     $command[4] = "$root/diagnostic-reject";
     invokeBenchmark($command, false);
