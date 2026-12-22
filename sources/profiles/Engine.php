@@ -68,6 +68,29 @@ interface ListMatcher
     public function matches(MailboxAddress $sender, array $entries): bool;
 }
 
+// Loader and SenderParser have already canonicalized both sides.
+final class NormalizedListMatcher implements ListMatcher
+{
+    public function matches(MailboxAddress $sender, array $entries): bool
+    {
+        $domain = $sender->domain;
+        $address = "address:$sender->local@$domain";
+        $exact = "exact:$domain";
+        foreach ($entries as $entry) {
+            if ($entry === $address || $entry === $exact) {
+                return true;
+            }
+            if (str_starts_with($entry, 'tree:')) {
+                $root = substr($entry, 5);
+                if ($domain === $root || str_ends_with($domain, '.' . $root)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}
+
 interface BrandDetector
 {
     // A compatible host only clears suspicion. It never grants inbox access.
@@ -78,7 +101,7 @@ final readonly class Engine
 {
     public function __construct(
         private SenderParser $parser = new SenderParser(),
-        private ?ListMatcher $lists = null,
+        private ?ListMatcher $lists = new NormalizedListMatcher(),
         private ?BrandDetector $brands = null,
     ) {}
 

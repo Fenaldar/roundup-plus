@@ -86,7 +86,7 @@ foreach ([93,94] as $id) {
 }
 verify(Normalize::address(fixture(95))->domain === 'bucher.rp2.test', 'RP2-095 distinct label');
 
-// Controlled answers exercise orchestration only. No production matchers.
+// Controlled answers isolate orchestration from the real matcher.
 $fake = new class implements ListMatcher, BrandDetector {
     public array $calls = [];
     public string $hit = '';
@@ -121,6 +121,7 @@ $quoted = $parser->parse('From: "DHL Kundenservice (probe@dhl.marken.rp2.test)" 
 verify($quoted->domain === 'fremd.rp2.test' && str_starts_with($quoted->display, 'DHL '), 'RP2-098 actual domain');
 verify($injected->evaluate($all, "From: invalid\r\n\r\n")->action === Action::Review && !$fake->calls,
     'invalid sender before plugins');
-verify($engine->evaluate($all, $header)->reason === 'unavailable-local-blacklist', 'missing matcher');
+verify((new Engine(lists: null))->evaluate($all, $header)->reason === 'unavailable-local-blacklist', 'missing matcher');
 verify($injected->evaluate($open, $header)->reason === 'default' && !$fake->calls, 'disabled filters');
+require __DIR__ . '/lists.php';
 echo "$count offline profile assertions passed\n";

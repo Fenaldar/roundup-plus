@@ -1,4 +1,4 @@
-# Acceptance review through Phase 2.1
+# Acceptance review through Phase 2.2
 
 [Original German catalog](test-catalog.md), RP2-001 through RP2-126.
 Source SHA-256: `82050340ee221f0d9d52c2c7a3628a9c54dd26111c07f4c719583a0d2793f405`.
@@ -10,13 +10,13 @@ fixtures below are proposals. None replaces a catalog expectation.
 | IDs | Current evidence | Acceptance still needed |
 | --- | --- | --- |
 | RP2-001–007 | Fixture addresses drive suffix/default tests | Complete profile A with all matchers |
-| RP2-008–027 | Typed list configuration and injected priority tests | Address, exact, tree, mailbox and overlap matching |
+| RP2-008–027 | Real address, exact, tree, scope and conflict decisions | Production brand stage, especially 025–026 |
 | RP2-028–056 | Brand selection and detector boundary | Actual display-name tests for all nine brands |
 | RP2-057–065 | Legacy PHP and TLS suites remain regression gates | Profile-driven synthetic transport, attachment, flag, retry and failure assertions |
-| RP2-066–079 | Shared profile references, switches, empty lists and independent defaults | Full A–H matrix and specific reasons |
-| RP2-080–098 | All 19 fixtures run through the sender and decision path with injected probes | Repeat with production list and brand matchers |
-| RP2-099–112 | Boundary and title questions below | ING detection and Amazon tree tests |
-| RP2-113–126 | Private-file integration tests exercise validation, deduplication and valid overlaps | Matcher decisions, affected-scope policy and exactly one successful delivery |
+| RP2-066–079 | A–H decisions and reasons for every listed alias | Replace synthetic brand answers |
+| RP2-080–098 | Sender probes plus real IDN matches for 093–095 | Full production brand and list profile |
+| RP2-099–112 | Real tree checks for 109–112 | ING and Amazon brand detection |
+| RP2-113–126 | Private-file validation and engine decisions | Scope policy and single target action in 116 |
 
 The tests check ID continuity and use table values for selected fixtures.
 An assertion count is not a count of accepted rows. For each future test
@@ -24,12 +24,47 @@ record ID, alias, enabled stages, expected and actual action and reason,
 transport mode and evidence of side effects separately. Restore input state
 between cases except the second pass in RP2-065.
 
+## Phase 2.2 list evidence
+
+[run.php](run.php) includes [lists.php](lists.php). The matrix reads the
+catalog sender and display fields for 41 IDs. Each line records alias,
+expected action/reason and observed action/reason. No sender values are
+logged. The synthetic brand double supplies only fixture answers. All rows
+that depend on that detector remain partial, including non-hit paths.
+The following pairs summarize the expected and checked outcomes with intl.
+An ID with multiple aliases can appear in more than one row.
+
+| Expected and observed action/reason | RP2 IDs and aliases (A unless specified) |
+| --- | --- |
+| inbox/central-whitelist | 008, 011, 013 (each A+B), 015–016, 027, 068, 072, 075 F, 093–094, 109–110 |
+| inbox/local-whitelist | 018, 073 A+E, 074 |
+| spam/central-blacklist | 020, 022–024, 076 A+C |
+| inbox/suffix | 021, 066, 069 D, 076 G, 078 A |
+| spam/default | 009–010, 012, 014, 017, 019 B, 067 A, 070 D, 072 E, 074 F, 077–078 H, 095 |
+| inbox/default | 067 C, 077 C |
+| spam/brands (synthetic only) | 025–026, 069 A, 071 C, 079 C+H, 111 A+C, 112 C |
+
+Separate tree-only checks isolate 109–110 (central whitelist) and 111–112
+(default spam in a restricted test policy) before a brand hit can mask a
+false match. Without intl these tree checks still run with ASCII mailboxes,
+while the non-ASCII display matrix is skipped. For 093–094 the no-intl
+safety result is review/intl-required. The loader rejects IDN rules there.
+
+[config.php](config.php) checks 14 more IDs using private synthetic files.
+113–114 and 119–120 reject invalid entries and missing files. 122–125
+reject an unknown profile, invalid default, repeated setting and missing
+move target. 115 yields inbox/central-whitelist, 116 and 126 yield
+spam/central-blacklist, 117 and 121 yield inbox/suffix, and 118 yields
+spam/default in A and inbox/default in C. The omitted local file in 121
+differs from a missing named file. 116 verifies one effective block entry
+for that sender and one decision only. No delivery runs in this suite.
+
 ## Phase 2.1 sender coverage
 
 [Sender tests](sender.php) read the supplied rows and verify ID continuity,
 action, reason for decisive outcomes and exact inputs to synthetic matchers.
 Each diagnostic must stop before any matcher runs. These are parser and
-decision-contract tests. They do not prove the future production matchers.
+decision-contract tests. The production list checks run separately.
 
 | Catalog IDs | Evidence |
 | --- | --- |

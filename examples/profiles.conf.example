@@ -8,7 +8,7 @@ name = "Sample Brand"
 hosts = ["exact:sender.example.test", "tree:other.example.test"]
 
 [profile strict]
-enabled = ["suffix", "local-whitelist", "central-blacklist"]
+enabled = ["suffix", "local-whitelist", "central-whitelist", "central-blacklist"]
 suffixes = ["de", "at", "co.uk"]
 default = "spam"
 
@@ -16,7 +16,7 @@ default = "spam"
 enabled = []
 default = "inbox"
 
-# Nonempty lists and brands require future matchers. Preview returns review.
+# If neither blacklist matches, the pending brand detector requires review.
 [profile staged]
 enabled = ["central-blacklist", "local-blacklist", "brands", "local-whitelist", "central-whitelist", "suffix"]
 brands = ["sample"]

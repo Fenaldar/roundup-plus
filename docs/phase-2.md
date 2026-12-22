@@ -1,4 +1,4 @@
-# Phase 2.1 filter architecture
+# Phase 2.2 filter architecture
 
 This checkout adds an offline preview for synthetic headers. The 3.0.0 CLI,
 Ant installation ZIP and private roundup.ini, roundup.filter and roundup.data
@@ -147,7 +147,8 @@ selectors are conservatively rejected, even in otherwise valid names.
 ## Evaluation contract
 
 Engine evaluates enabled stages in fixed order. The first decisive match
-ends evaluation. Blacklist ties currently prefer local for reporting.
+ends evaluation. Local hits take precedence over central hits of the same kind.
+Either blacklist takes precedence over both whitelists.
 Sender validation and the default cannot be disabled.
 
 | Stage | Decisive result |
@@ -162,7 +163,18 @@ Sender validation and the default cannot be disabled.
 Suffixes use bare labels such as `de`, `at` and `co.uk`. A suffix needs
 a preceding label. Use a tree entry when the root must match too. Order in
 `enabled` is immaterial. ListMatcher and BrandDetector are injection points.
-There is no production list or brand matching in this phase. An enabled,
+The default NormalizedListMatcher scans only the current stage's validated
+entries. It compares complete canonical address and exact keys byte for byte.
+A tree accepts equality or a terminal dot followed by the entire root.
+There is no wildcard expansion, DNS lookup or mutable cross-mailbox cache.
+Overlapping trees within one list yield a single stage reason. Central files
+are loaded once per snapshot. Each mailbox adds only its own local references.
+Omitted local keys are inactive. Every named file must validate even when
+its switch is off. The grammar is unchanged. The example strict profile now
+enables the central whitelist. Try `From: a@sub.group.example.test` with
+alias A or B to see `inbox` and `central-whitelist`.
+
+Production brand detection is pending. An enabled,
 nonempty rule without its implementation returns review immediately. An empty
 rule cannot match. A recognized brand on an authorized host must continue
 evaluation. Only display name and normalized domain reach the brand detector.
@@ -191,8 +203,8 @@ does not remove IMAP races or guarantee exactly-once delivery.
 ## Implementation plan
 
 * **2.1** Sender parsing, MIME decoding and normalization are covered by the offline suite below.
-* **2.2** Implement exact address, exact domain and domain-tree list matching.
-  Run conflict, duplicate and mailbox isolation cases with real matchers.
+* **2.2** The offline suite covers real address, exact domain and tree matches,
+  conflicts, duplicate suppression and mailbox isolation.
 * **2.3** Implement display-name brand checks after approval of token
   boundaries, the title proposal and multi-brand policy. Cover all nine brands.
 * **2.4** Build the complete A–H fixture runner, report reasons and conflicting
