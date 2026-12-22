@@ -38,6 +38,14 @@ $list = "$dir/shared.list";
 $example = file_get_contents(__DIR__ . '/../../examples/profiles.conf.example');
 try {
     invalid('profiles.conf'); // RP2-119
+    require_once __DIR__ . '/brands-244a.php';
+    copy(__DIR__ . '/../../examples/brands-244a.conf.example', $path);
+    chmod($path, 0600);
+    if (extension_loaded('intl')) {
+        verifyBrandGrid(Loader::load($dir));
+    } else {
+        invalid('intl-required'); // Unicode in the official BZSt name
+    }
     file_put_contents($path, $example);
     invalid('shared.list'); // RP2-120
     file_put_contents("$dir/empty.list", '[]');

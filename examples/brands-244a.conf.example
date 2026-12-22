@@ -1,0 +1,211 @@
+# Offline only. Reserved .invalid hosts expose evidence gaps. See docs/phase-2.4.4-plan.md.
+
+[brand adac]
+name = "ADAC"
+aliases = ["Allgemeiner Deutscher Automobil-Club"]
+hosts = ["exact:adac-kreditkarte.de"]
+confusables = "off"
+
+[brand dhl]
+name = "DHL"
+aliases = ["DHL Express"]
+hosts = ["exact:dhl.de","exact:dhl.fr","exact:dhl.ae","exact:dhl.com","exact:del.dhl.com","exact:express.dhl.com","exact:dpdhl.com","exact:dhl-news.com"]
+confusables = "off"
+
+[brand paypal]
+name = "PayPal"
+aliases = ["PayPal Europe"]
+hosts = ["exact:paypal.com","exact:mail.paypal.com","exact:emails.paypal.com","exact:fastlane-mail.paypal.com"]
+confusables = "off"
+
+[brand amazon]
+name = "Amazon"
+aliases = ["Amazon Pay"]
+hosts = ["exact:amazon.de","exact:amazon.es","exact:amazon.com","exact:amazon.co.uk","exact:amazon.fr","exact:amazon.it","exact:amazon.lu","exact:amazon.com.au","exact:amazon.ae","exact:amazon.sa","exact:amazon.com.tr"]
+confusables = "off"
+
+[brand dkb]
+name = "DKB"
+aliases = ["Deutsche Kreditbank"]
+hosts = ["exact:dkb.invalid"]
+confusables = "off"
+
+[brand trade]
+name = "Trade Republic"
+aliases = ["TradeRepublic"]
+hosts = ["exact:traderepublic.com","exact:news.traderepublic.com"]
+confusables = "off"
+
+[brand consors]
+name = "Consorsbank"
+aliases = ["Consors Bank"]
+hosts = ["exact:consorsbank.de"]
+confusables = "off"
+
+[brand sparkasse]
+name = "Sparkasse"
+aliases = ["Sparkassen-Finanzgruppe"]
+hosts = ["exact:sparkasse.de","exact:spk-ts.de"]
+confusables = "off"
+
+[brand ing]
+name = "ING"
+aliases = ["ING-DiBa"]
+hosts = ["exact:watchlistmailings.de"]
+confusables = "off"
+
+[brand sumup]
+name = "SumUp"
+aliases = ["SumUp Payments"]
+hosts = ["exact:sumup.invalid"]
+confusables = "off"
+
+[brand allinkl]
+name = "ALL-INKL"
+aliases = ["ALL-INKL.COM","ALL INKL.COM"]
+hosts = ["exact:all-inkl.com"]
+confusables = "off"
+
+[brand vrbank]
+name = "Volksbank"
+aliases = ["Raiffeisenbank","Volksbanken Raiffeisenbanken","VR-Bank","VR Bank"]
+hosts = ["exact:vrbank.invalid"]
+confusables = "off"
+
+[brand elster]
+name = "ELSTER"
+aliases = ["Mein ELSTER"]
+hosts = ["exact:elster.de"]
+confusables = "off"
+
+[brand bzst]
+name = "Bundeszentralamt für Steuern"
+aliases = ["BZSt","BZStOnline-Portal"]
+hosts = ["exact:bzst.invalid"]
+confusables = "off"
+
+[brand n26]
+name = "N26"
+aliases = ["N26 Bank"]
+hosts = ["exact:n26.com","exact:email.n26.com","exact:emails.n26.com"]
+confusables = "off"
+
+[brand easybank]
+name = "easybank"
+aliases = ["easybank Deutschland"]
+hosts = ["exact:easybank.de","exact:info.easybank.de","exact:service.easybank.de","exact:rueckzahlung.easybank.de"]
+confusables = "off"
+
+[brand openbank]
+name = "Openbank"
+aliases = ["Open Bank S.A."]
+hosts = ["exact:openbank.invalid"]
+confusables = "off"
+
+[brand stripe]
+name = "Stripe"
+aliases = ["Stripe Payments"]
+hosts = ["exact:stripe.com","exact:e.stripe.com","exact:growth.stripe.com"]
+confusables = "off"
+
+[brand finom]
+name = "Finom"
+aliases = ["Finom Payments"]
+hosts = ["exact:finom.co","exact:update.finom.co","exact:alerts.finom.co","exact:events.finom.co","exact:legal.finom.co","exact:product.finom.co","exact:finom.money","exact:finom.me"]
+confusables = "off"
+
+[brand mypos]
+name = "myPOS"
+aliases = ["myPOS Europe"]
+hosts = ["exact:mypos.com"]
+confusables = "off"
+
+[brand doctolib]
+name = "Doctolib"
+aliases = ["Doctolib Patient"]
+hosts = ["exact:doctolib.fr"]
+confusables = "off"
+
+[brand edeka]
+name = "EDEKA"
+aliases = ["EDEKA App"]
+hosts = ["exact:edeka.invalid"]
+confusables = "off"
+
+[brand lidl]
+name = "Lidl"
+aliases = ["Lidl Plus"]
+hosts = ["exact:lidl.invalid"]
+confusables = "off"
+
+[brand mercedes]
+name = "Mercedes-Benz"
+aliases = ["Mercedes Benz","Mercedes-Benz Financial Services"]
+hosts = ["exact:mercedes.invalid"]
+confusables = "off"
+
+[brand avis]
+name = "AVIS"
+aliases = ["Avis Rent a Car","Avis Preferred"]
+hosts = ["exact:avis.invalid"]
+confusables = "off"
+
+[brand ayvens]
+name = "Ayvens"
+aliases = ["Ayvens Carmarket"]
+hosts = ["exact:ayvens.com"]
+confusables = "off"
+
+[brand ninja]
+name = "NinjaTrader"
+aliases = ["NinjaTrader Brokerage","Ninja Trader"]
+hosts = ["exact:ninja.invalid"]
+confusables = "off"
+
+[brand barclays]
+name = "Barclays"
+aliases = ["Barclays Bank","Barclays Consumer Bank Europe"]
+hosts = ["exact:barclays.invalid"]
+confusables = "off"
+
+[profile A]
+enabled = ["brands","suffix"]
+suffixes = ["de"]
+default = "spam"
+quotedmime = "off"
+invisiblebrands = "off"
+brands = ["adac","dhl","paypal","amazon","dkb","trade","consors","sparkasse","ing"]
+
+[mailbox A]
+profile = "A"
+
+[profile B]
+enabled = ["brands","suffix"]
+suffixes = ["de"]
+default = "spam"
+quotedmime = "off"
+invisiblebrands = "off"
+brands = ["adac","dhl","paypal","amazon","dkb","trade","consors","sparkasse","ing","sumup","allinkl","vrbank","elster","bzst","n26","easybank","openbank","stripe","finom","mypos","doctolib","edeka","lidl","mercedes","avis","ayvens","ninja","barclays"]
+
+[mailbox B]
+profile = "B"
+
+[profile C]
+enabled = ["brands"]
+default = "inbox"
+quotedmime = "off"
+invisiblebrands = "off"
+brands = ["adac","dhl","paypal","amazon","dkb","trade","consors","sparkasse","ing"]
+
+[mailbox C]
+profile = "C"
+
+[profile D]
+enabled = ["brands"]
+default = "inbox"
+quotedmime = "off"
+invisiblebrands = "off"
+brands = ["adac","dhl","paypal","amazon","dkb","trade","consors","sparkasse","ing","sumup","allinkl","vrbank","elster","bzst","n26","easybank","openbank","stripe","finom","mypos","doctolib","edeka","lidl","mercedes","avis","ayvens","ninja","barclays"]
+
+[mailbox D]
+profile = "D"
