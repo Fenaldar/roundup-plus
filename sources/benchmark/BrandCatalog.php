@@ -144,7 +144,7 @@ final class BrandCatalog
                 $aliases[$id][] = $alias;
                 continue;
             }
-            demand(preg_match('/^([a-z0-9]+) (add|remove exact:([a-z0-9.-]+)$/D', $line, $m) === 1,
+            demand(preg_match('/^([a-z0-9]+) (add|remove) exact:([a-z0-9.-]+)$/D', $line, $m) === 1,
                 'brand-edit-syntax');
             [, $id, $op, $domain] = $m;
             demand(isset(self::NAMES[$id]) && Normalize::domain($domain) === $domain

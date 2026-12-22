@@ -148,6 +148,18 @@ declare(strict_types=1);
     invokeBenchmark(['--compare-brands','--brand-dir',"$base/edits",$base,'C',"$base/input","$base/alias"], true);
     ensureBenchmark(in_array('aliases', array_column(readReport("$base/alias/summary.csv"),'variant'), true)
         && !str_contains(file_get_contents("$base/alias/run-manifest.json"), 'PRIVATE'), 'isolated alias control');
+    mkdir("$base/options", 0700);
+    foreach (['PRIVATEAliasTwo','"=?UTF-8?Q?PayPal?="',"Pay\u{200B}Pal"] as $i=>$display) {
+        file_put_contents("$base/options/$i.eml", "From: $display <x@other.test>\r\n\r\nbody");
+    }
+    file_put_contents("$base/profiles.conf", str_replace('[profile C]',
+        "[profile C]\nquotedmime = \"on\"\ninvisiblebrands = \"on\"", $config));
+    invokeBenchmark(['--compare-brands','--brand-dir',"$base/edits",$base,'C',"$base/options","$base/opt-run"], true);
+    $options = array_column(readReport("$base/opt-run/summary.csv"), null, 'variant');
+    ensureBenchmark($options['nine']['spam'] === '2' && $options['all']['spam'] === '2'
+        && $options['context']['review'] === '2' && $options['observe']['review'] === '2'
+        && $options['aliases']['review'] === '3', 'private alias isolated, parser review preserved');
+    file_put_contents("$base/profiles.conf", $config);
     foreach (['vwbank alias VR','stripe alias PRIVATEAlias','unknown add exact:x.test','vwbank add tree:x.test','vwbank add exact:x.invalid',
         'vwbank add exact:amazonses.com','amazon remove exact:amazon.es','vwbank add exact:bad..test',
         "vwbank add exact:x.test\nvwbank remove exact:x.test",''] as $i=>$invalid) {
