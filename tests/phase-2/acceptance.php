@@ -84,9 +84,10 @@ foreach (range(61,65) as $id) {
     $cases[$id] = ['A'=>$spam];
 }
 $errors = [
-    113=>'allow.list entry 1', 114=>'allow.list entry 1', 119=>'profiles.conf requires',
-    120=>'missing.list requires', 122=>'known profile', 123=>'default must',
-    124=>'repeated setting', 125=>'distinct target',
+    113=>['allow.list entry 1', 'invalid list entry'], 114=>['allow.list entry 1', 'invalid list entry'],
+    119=>['profiles.conf requires', 'missing configuration'], 120=>['missing.list requires', 'missing list'],
+    122=>['known profile', 'unknown profile'], 123=>['default must', 'invalid default'],
+    124=>['repeated setting', 'duplicate setting'], 125=>['distinct target', 'missing target'],
 ];
 $transport = [
     57=>'PDF bytes', 58=>'MIME parts and bytes', 59=>'unread original', 60=>'read original',
@@ -98,6 +99,9 @@ umask(0077);
 $dir = sys_get_temp_dir() . '/rp2-' . bin2hex(random_bytes(12));
 verify(mkdir($dir, 0700), 'private fixtures');
 try {
+    $matrix = file(__DIR__ . '/matrix.md', FILE_IGNORE_NEW_LINES);
+    $recorded = array_values(array_filter($matrix, fn($line) => str_starts_with($line, '| RP2-')));
+    $observed = [];
     echo "| ID | Alias | Enabled stages | Expected | Actual | Status | Transport pending |\n";
     echo "|---|---|---|---|---|---|---|\n";
     foreach (range(1,126) as $id) {
@@ -128,10 +132,10 @@ try {
         try {
             $cfg = snapshot($dir, $files);
         } catch (ConfigError $e) {
-            verify(isset($errors[$id]) && str_contains($e->getMessage(), $errors[$id]), $label);
+            verify(isset($errors[$id]) && str_contains($e->getMessage(), $errors[$id][0]), $label);
             $alias = in_array($id, [113,114,119,120], true) ? 'global' : 'A';
-            $reason = 'reject/' . $errors[$id];
-            echo "| $label | $alias | none | $reason | $reason | offline | — |\n";
+            $reason = 'reject/' . $errors[$id][1];
+            $observed[] = "| $label | $alias | none | $reason | $reason | offline | — |";
             continue;
         }
         verify(isset($cases[$id]), "$label expected rejection");
@@ -150,9 +154,11 @@ try {
             $status = isset($transport[$id]) ? 'partial' : 'offline';
             $remaining = $transport[$id] ?? '—';
             verify($actual === $expected && $decision == $run->evaluate($raw), "$label $alias $actual");
-            echo "| $label | $alias | $names | $expected | $actual | $status | $remaining |\n";
+            $observed[] = "| $label | $alias | $names | $expected | $actual | $status | $remaining |";
         }
     }
+    echo implode("\n", $observed) . "\n";
+    verify($recorded === $observed, 'committed acceptance matrix matches observed rows');
     require __DIR__ . '/coexistence.php';
 } finally {
     foreach (array_keys($base) as $name) {

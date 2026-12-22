@@ -1,4 +1,4 @@
-# Phase 2.3 filter architecture
+# Phase 2.4 filter architecture
 
 This checkout adds an offline preview for synthetic headers. The 3.0.0 CLI,
 Ant installation ZIP and private roundup.ini, roundup.filter and roundup.data
@@ -43,7 +43,7 @@ PHP, expanding variables or accepting arbitrary paths.
 | Section | Required settings | Optional settings |
 | --- | --- | --- |
 | profile ID | default (`inbox` or `spam`), enabled (array) | suffixes and brands, required when their stages are enabled |
-| mailbox ALIAS | profile ID in `profile` | whitelist and blacklist file references |
+| mailbox ALIAS | profile ID in `profile` | engine (legacy by default), whitelist and blacklist file references |
 | central | Required reference for each enabled central list | Other list references |
 | brand ID | name and nonempty hosts | titles (ING only) |
 | delivery ALIAS | mode (`copy` or `move`) and target such as `/Spam` | Whole section can be omitted |
@@ -218,25 +218,80 @@ ING. and extra words retain ordinary checks. Never include service labels.
 A copied name can still fool this heuristic. It grants no whitelist entry
 and supplies no authentication.
 
-## Legacy coexistence and future integration
+## Offline routing and recovery
 
-The existing roundup.php always runs legacy rules, including NOTHING and
-first-match order. The preview runs only profiles. There is no implicit
-fallback or combined chain. Before integration, approve an explicit per-source
-selection with legacy as the default. Reject conflicting modes. A profile
-diagnostic must never fall through to legacy, change a flag, deliver mail
-or be marked as a completed move. The preview has no checkpoint writer.
-A future adapter must stop at an unresolved review UID and must not
-advance the source cursor to or past it. Resume only after explicit
-resolution. No live profile adapter exists in this phase.
+The 3.0.0 CLI always uses legacy rules. The explicit profile-preview command
+is a single-header diagnostic for staged rules. Neither command dispatches
+live mail according to the new field. [OfflineRoutes](../sources/profiles/Offline.php)
+models the future choice once for a whole mailbox alias.
 
-A future transport adapter must request the original header via PEEK,
-preserve dry-run, validate route cycles and target folders, and re-evaluate
-the same policy during move verification and recovery. Pin pending operations
-to their effective policy revision. Do not reuse the flattened legacy filter
-view for From parsing. Keep all existing UIDVALIDITY, TLS, journaling,
-conditional STORE, destination verification and UID EXPUNGE checks. Filtering
-does not remove IMAP races or guarantee exactly-once delivery.
+```ini
+[mailbox A]
+profile = "strict"
+engine = "profile"
+```
+
+Omit `engine` for legacy or set it to `"legacy"`. A profile reference, list
+or delivery plan alone never opts in. Existing profile snapshots still need
+a profile reference for preview. Legacy-only sources need no profile file.
+Supply the complete grouping from the legacy rules parser to OfflineRoutes.
+A profile alias with any legacy route, even NOTHING, rejects the snapshot.
+Aliases are case-insensitive. Unknown legacy sources fail closed. Only the
+chosen accessor is available. Legacy uses the unchanged firstMatch on its
+own filter view. NOTHING terminates matching. Profile mode receives original
+headers and cannot fall back on review, error or a missed rule.
+
+All profile configuration is one validation unit. A bad mailbox, repeated
+declaration, invalid plan or missing global file rejects the entire new
+snapshot. Shared definitions, lists and route ownership prevent proving
+mailbox independence. Stop profile scheduling on failed reload. Do not
+silently continue with stale rules or switch engines. Independently running
+v3.0.0 installations are unaffected. Before live use, map aliases to unique
+physical account/folder identities, reject overlapping owners and route
+cycles, verify targets, and fence engine changes against outstanding work.
+
+### Review and restart
+
+UidSimulation models a single INBOX with a complete ordered snapshot of
+outstanding UIDs. It has no mailbox or checkpoint I/O. UID gaps are legal.
+Reject unordered input before evaluating anything. The simulated cursor
+advances only across completed inbox decisions or a confirmed leave.
+Spam creates a pending barrier for recovery tests and performs no delivery.
+
+1. At the first review stop that stream. Leave the original, flags, folders
+   and existing checkpoint unchanged for this UID. Never evaluate later UIDs
+   as completed. Expose only UID and fixed action/reason codes.
+2. On restart restore the barrier before scanning. A missing UID, changed
+   UIDVALIDITY, policy mismatch or later batch cannot clear it. A future
+   adapter needs durable, private barrier records and exclusive source
+   locking. The tests clone in-memory state only.
+3. An authorized operator must inspect the original privately. To leave it
+   in place, confirm the same source, policy, UIDVALIDITY, UID and exact
+   header identity. Record the operator decision before advancing through
+   that UID and restarting in order. A stale or repeated confirmation fails.
+   Otherwise keep the source stopped for manual reconciliation. Never use
+   this resolution for pending delivery or an uncertain server outcome.
+
+### Policy revisions
+
+ProfileRun fingerprints a versioned JSON snapshot of alias, normalized
+profile, selected brands, lists, delivery plan and runtime versions with
+SHA-256. Conservative mismatches, including order changes, stop the stream.
+Bump the schema version for behavioral changes. Keep revisions private.
+A digest identifies the snapshot but cannot restore or authenticate it.
+
+Before any future write, persist the immutable effective snapshot or a
+protected reference together with engine, revision, account, source,
+UIDVALIDITY, UID, message identity, destination, operation phase, flag
+options and any server acknowledgement. Include all transport options and
+adapter semantics in the future revision. Check the original binding before
+dispatch, including a switch to legacy. Missing or different evidence blocks
+recovery. Restore the exact policy and reconcile server evidence before any
+continuation. Even matching policy cannot authorize blind retries, deletion
+or expunge. An uncertain copy stays blocked for manual verification. A move
+still needs all Phase 1 destination, UIDPLUS, CONDSTORE and journal checks.
+Never assume exactly-once delivery. Adopt new policy only at a clean boundary
+after resolving all outstanding work. Live state formats remain unchanged.
 
 ## Implementation plan
 
@@ -244,9 +299,7 @@ does not remove IMAP races or guarantee exactly-once delivery.
 * **2.2** The offline suite covers real address, exact domain and tree matches,
   conflicts, duplicate suppression and mailbox isolation.
 * **2.3** The production display detector covers the nine catalog brands.
-* **2.4** Build the complete A–H fixture runner, report reasons and conflicting
-  configuration scopes, and settle legacy selection and review/checkpoint
-  semantics with read-only synthetic previews.
+* **2.4** The A–H runner verifies routing, validation and simulated UID barriers.
 * **2.5** Integrate the transport adapter only after those decisions. Run
   synthetic TLS copy, move, failure, recovery, status and attachment tests.
   Publish an evidence matrix for all 126 IDs before any deployment decision.
@@ -265,6 +318,7 @@ php8.3 -n -d extension=iconv -d extension=mbstring tests/phase-2/sender.php no-i
 php8.3 -n -d extension=iconv tests/phase-2/sender.php no-intl/no-mb
 ```
 
+With intl, run.php emits the [acceptance matrix](../tests/phase-2/matrix.md) and checks offline recovery.
 CI also repeats the profile and configuration suites without intl or mbstring,
 then runs both TLS loopback suites and checks the legacy ZIP.
 

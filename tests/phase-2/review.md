@@ -1,21 +1,28 @@
-# Acceptance review through Phase 2.3
+# Acceptance review through Phase 2.4
 
 [Original German catalog](test-catalog.md), RP2-001 through RP2-126.
 Source SHA-256: `82050340ee221f0d9d52c2c7a3628a9c54dd26111c07f4c719583a0d2793f405`.
 The supplied table remains unchanged. Acceptance here concerns offline decisions with intl available. A spam
 decision is never evidence of delivery. All IDs below have prefix RP2-.
 
-| IDs | Evidence and status |
-| --- | --- |
-| 001–056, 066–079, 099–112 | Accepted offline in [lists.php](lists.php) with the default engine and synthetic A–H rules. Checks include action and reason per alias. |
-| 080–098 | Accepted offline in [sender.php](sender.php). Recording wrappers delegate to production matchers and verify actual inputs. Review rows verify no matcher calls. |
-| 113–115, 117–126 | Accepted for offline validation and decisions in [config.php](config.php), subject to the snapshot scope below. |
-| 116 | Partial. Deduplication and one block decision covered. Single target action needs transport. |
-| 057–065 | Pending profile transport. Legacy regression tests do not establish profile behavior. |
+The [evidence matrix](matrix.md) records each alias separately. With intl,
+[acceptance.php](acceptance.php) loads private synthetic A–H configurations
+for every row and repeats each decision through the production parser,
+list matcher and brand detector. It validates expected diagnostics for
+configuration failures before emitting their sanitized categories.
+[coexistence.php](coexistence.php) adds cross-mailbox, legacy, review and
+policy-change tests outside the 126 IDs.
 
-That is 116 offline rows, one partial and nine pending. No row proves live
-IMAP behavior, preservation of originals, or checkpoint safety in a future
-profile adapter. Configuration rejection stops the entire preview.
+| IDs | Status |
+| --- | --- |
+| 001–056, 066–115, 117–126 | 116 accepted for offline behavior |
+| 057–065 | Nine partial. Filter decisions verified. Transport checks remain open. |
+| 116 | Partial. Deduplication and one block decision verified. One target action needs transport. |
+
+No live delivery or checkpoint behavior is established. Global errors and
+mailbox errors both invalidate the complete snapshot. The profile suite
+without intl still covers conservative diagnostics. The sender suite
+separately checks matcher inputs across the four extension combinations.
 
 ## Brand evidence
 
@@ -44,42 +51,11 @@ for that sender and one decision only. No delivery runs in this suite.
 
 ## Integration considerations
 
-5. **Domain scopes (RP2-008–024, 046–050, 109–112).** Keep address,
-   exact host, tree including root, and suffix distinct. Require dot boundaries.
-   Add a blocked subdomain under an exact blocked parent, multiple suffixes,
-   tree roots, siblings and overlapping trees. Propose preserving local-part
-   case and plus tags and rejecting trailing dots until explicitly approved.
-   The catalog lacks separate local blacklist cases and same-action ties.
-   Assert local before central whitelist and define a blacklist reason tie.
-6. **Internationalization (RP2-093–096).** Keep the IDN exemption isolated to
-   the four rows. Assert A-label and U-label equality, distinct ASCII lookalike
-   and invalid-input review. Add mixed case, bidi, alternate separators and
-   transitional mapping differences. PHP 8.3 preview needs iconv and uses
-   intl/ICU for IDNs. Test with and without intl. Missing support must never
-   turn an IDN into a default inbox decision. Phase 2.1 supports NFC UTF-8 local parts without case folding. No DNS or similarity service.
-7. **Priorities and switches (RP2-023–026, 066–079, 126).** RP2-070 attributes
-   spam to a domain restriction. A positive suffix rule that misses yields
-   the default action, so preserve spam and propose reason default. Add
-   simultaneous local and central hits. One catalog blacklist switch maps
-   to both blacklist stages. A disabled list may retain entries (F).
-   Distinguish E's retained local exceptions from A-only baseline language.
-8. **Configuration (RP2-113–126).** RP2-115/116 require warning and
-   deduplication. Repeated settings fail even when identical. RP2-024/126
-   allow opposing business rules. Missing required configuration blocks all.
-   The prototype validates one entire snapshot before use, so even one bad
-   mailbox currently stops the preview. Decide whether unaffected mailboxes
-   must continue. Require a present JSON [] for an empty referenced list.
-   An omitted local reference means no local entries. RP2-125 validates the
-   plan only. Source folder identity and route cycles need transport checks.
-9. **Legacy precedence and transport.** The catalog does not specify how
-   NOTHING or a legacy route interacts with a profile decision. Keep modes
-   exclusive until defined. Add tests for an alias configured in both modes,
-   changed rules during recovery and a diagnostic before a later UID.
-   RP2-057–063 need separate copy and move assertions for MIME bytes and
-   Seen. Legacy MARK_JUNK in copy mode can alter the original's keyword.
-   Specify it as off for unchanged-original tests or approve a separate
-   destination-only policy. RP2-064 must distinguish rejection from lost
-   acknowledgement. RP2-065 should reuse the same UID, UIDVALIDITY and
-   checkpoint after confirmed success. An indistinguishable second delivery
-   or uncertain write cannot guarantee exactly-once behavior. Preserve
-   manual recovery and never auto-expunge a diagnostic.
+See the [routing and recovery contract](../../docs/phase-2.md#offline-routing-and-recovery).
+The ordered tests model in-memory state only. In particular RP2-057–063
+need separate copy, move and dry-run checks for attachment bytes, flags
+and preservation of originals. Keep legacy MARK_JUNK off when testing
+unchanged originals. RP2-064 must distinguish rejection from a lost
+acknowledgement. RP2-065 needs the same source, UIDVALIDITY, UID and
+checkpoint after confirmed success. A pending operation requires manual
+reconciliation if its outcome cannot be proven.
