@@ -158,7 +158,10 @@ CONF;
     }
     invokeBenchmark(['--compare-targeted',$root,'A',"$root/target","$root/grid"], true);
     $changes = readReport("$root/grid/changes.csv");
-    ensureBenchmark(count($changes) === 15 && array_sum(array_column($changes, 'new_spam')) === 12
+    // Each signal affects its isolated variant and combined, in three ICU modes.
+    $counts = array_count_values(array_column($changes, 'variant'));
+    ensureBenchmark($counts == ['mime'=>3,'fold'=>3,'invisible'=>3,'combined'=>9]
+        && count($changes) === 18 && array_sum(array_column($changes, 'new_spam')) === 12
         && array_sum(array_column($changes, 'new_inbox')) === 0, 'paired decision deltas');
     $folds = readReport("$root/grid/fold/review-diagnostics.csv");
     ensureBenchmark(in_array('authentication-results', array_column($folds, 'fold_target'), true),
