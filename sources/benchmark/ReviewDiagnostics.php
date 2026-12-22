@@ -16,7 +16,7 @@ final class ReviewDiagnostics
     {
         $this->diagnostics = new Csv("$dir/review-diagnostics.csv", [
             'dataset','sample_id','source','mailbox','profile','unicode_mode','extra_blacklist',
-            'reason','stage','header','position','detail','fold','quote','comment','mime','codepoints','explanation',
+            'reason','stage','header','position','detail','fold','quote','comment','mime','codepoints','explanation','fold_target','indent',
         ]);
     }
 
@@ -37,7 +37,7 @@ final class ReviewDiagnostics
         $trace = $this->cache[$reason] ??= $this->diagnose($raw, $reason);
         $this->diagnostics->row([...$key,$reason,$trace->stage,$trace->field,$trace->position,$trace->detail,
             (int)$trace->fold,(int)$trace->quote,(int)$trace->comment,(int)$trace->mime,
-            implode(' ', array_keys($trace->points)),self::explain($reason)]);
+            implode(' ', array_keys($trace->points)),self::explain($reason),$trace->foldTarget,$trace->indent]);
     }
 
     private function increment(string $dataset, string $alias, string $mode, int|string $extra, string $reason): void

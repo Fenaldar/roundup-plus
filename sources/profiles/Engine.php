@@ -38,6 +38,8 @@ final readonly class Profile
         /** @var list<Stage> */ public array $enabled,
         /** @var list<string> */ public array $suffixes,
         /** @var array<string,array{name:string,hosts:array,titles?:array,aliases?:array,confusables?:bool}> */ public array $brands,
+        public bool $quotedMime = false,
+        public bool $invisibleBrands = false,
     ) {}
 }
 
@@ -117,7 +119,22 @@ final readonly class Engine
         try {
             $sender = $this->parser->parse($headers);
         } catch (InvalidSender $error) {
-            return new Decision(Action::Review, $error->getMessage());
+            $reason = $error->getMessage();
+            $profile = $policy->profile;
+            if (in_array(Stage::Brands, $profile->enabled, true) && $profile->brands
+                && (($profile->quotedMime && $reason === 'invalid-quoted-text')
+                    || ($profile->invisibleBrands && $reason === 'invalid-unicode'))) {
+                try {
+                    [$name, $domain, $signal] = $this->parser->brandComparison($headers, $profile);
+                    if ($this->brands instanceof DisplayBrandDetector
+                        && $this->brands->impersonates($name, $domain, $profile->brands, unique: true) === true) {
+                        return new Decision(Action::Spam, 'brands-' . $signal);
+                    }
+                } catch (InvalidSender) {
+                    // Preserve the strict diagnostic. No allow, list or default action here.
+                }
+            }
+            return new Decision(Action::Review, $reason);
         }
         $profile = $policy->profile;
         foreach (Stage::cases() as $stage) {

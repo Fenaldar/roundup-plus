@@ -51,13 +51,15 @@ final class Csv
 
 final class Report
 {
+    private array $lastDecisions = [];
     private array $variants = [];
     private array $stats = [];
     private ?Csv $details = null;
     private ?ReviewDiagnostics $diagnostics = null;
     private SenderParser $parser;
 
-    public function __construct(private Configuration $config, array $aliases, ?array $extra)
+    public function __construct(private Configuration $config, private array $aliases, private ?array $extra,
+        ?bool $mime = null, ?bool $invisible = null)
     {
         demand(count($aliases) >= 1 && count($aliases) <= 16, 'alias-count');
         foreach ($aliases as $alias) {
@@ -72,7 +74,8 @@ final class Report
                         $brands[$id]['confusables'] = $mode === 'on';
                     }
                 }
-                $variant = new Profile($profile->default, $profile->enabled, $profile->suffixes, $brands);
+                $variant = new Profile($profile->default, $profile->enabled, $profile->suffixes, $brands,
+                    $mime ?? $profile->quotedMime, $invisible ?? $profile->invisibleBrands);
                 $this->variants[$key][$mode][0] = new MailboxPolicy($variant, $base->lists);
                 if ($extra !== null) {
                     $lists = $base->lists;
@@ -92,15 +95,28 @@ final class Report
         demand("$parent/" . basename($output) === $output && mkdir($output, 0700), 'new-directory-required');
     }
 
-    public function write(string $output, array $datasets, bool $compare = false, ?Labels $labels = null): void
+    public function write(string $output, array $datasets, bool $compare = false, ?Labels $labels = null, bool $targeted = false): void
     {
         self::newDirectory($output);
         $audit = $labels ? new Csv("$output/assignments.csv", [
             'original_dataset','source','sha256','dataset','sample_id','basis','status',
         ]) : null;
         $runs = $compare ? ["$output/baseline"=>clone $this, "$output/optimized"=>clone $this] : [$output=>$this];
+        $changes = null;
+        if ($targeted) {
+            demand($compare, 'comparison-required');
+            $changes = new Csv("$output/changes.csv", ['dataset','sample_id','mailbox','profile','unicode_mode',
+                'extra_blacklist','variant','old_action','old_reason','action','reason','new_spam','new_inbox']);
+            $runs = [];
+            foreach (['strict'=>[false,false], 'mime'=>[true,false], 'fold'=>[false,false],
+                'invisible'=>[false,true], 'combined'=>[true,true]] as $variant => [$mime,$invisible]) {
+                $runs["$output/$variant"] = new self($this->config, $this->aliases, $this->extra, $mime, $invisible);
+            }
+        }
         foreach ($runs as $dir => $run) {
-            $run->parser = new SenderParser($dir === "$output/baseline");
+            // Reproduce the 2.4.3 fold guard only for isolated offline comparisons.
+            $legacy = $targeted && in_array(basename($dir), ['strict','mime','invisible'], true);
+            $run->parser = new SenderParser($dir === "$output/baseline", $legacy);
             if ($compare) {
                 demand(mkdir($dir, 0700), 'new-directory-required');
                 $run->diagnostics = new ReviewDiagnostics($dir, $run->parser);
@@ -122,14 +138,18 @@ final class Report
                     }
                     [$effective,$id] = $assignment;
                 }
-                foreach ($runs as $run) {
+                foreach ($runs as $dir => $run) {
                     $run->sample($effective, $id, $name, $raw);
+                    if ($changes && $dir !== "$output/strict") {
+                        $run->compare($runs["$output/strict"], $changes, basename($dir), $effective, $id);
+                    }
                 }
             }
             demand($number > 0, 'empty-dataset');
         }
         $labels?->validate();
         $audit?->close();
+        $changes?->close();
         foreach ($runs as $dir => $run) {
             $run->details?->close();
             $run->diagnostics?->close();
@@ -137,6 +157,18 @@ final class Report
         }
         $marker = fopen("$output/COMPLETE", 'xb');
         fclose($marker);
+    }
+
+    private function compare(self $strict, Csv $csv, string $variant, string $dataset, string $id): void
+    {
+        foreach ($this->lastDecisions as $index => [$alias,$mode,$extra,$action,$reason]) {
+            [,,,$old,$before] = $strict->lastDecisions[$index];
+            if ($old !== $action || $before !== $reason) {
+                $csv->row([$dataset,$id,$alias,$this->config->profileIds[$alias],$mode,$extra,$variant,
+                    $old,$before,$action,$reason,(int)($old !== 'spam' && $action === 'spam'),
+                    (int)($old !== 'inbox' && $action === 'inbox')]);
+            }
+        }
     }
 
     private static function subject(string $raw): string
@@ -162,6 +194,7 @@ final class Report
 
     private function sample(string $dataset, string $id, string $name, string $raw): void
     {
+        $this->lastDecisions = [];
         if ($this->details !== null) {
             $address = $display = '';
             try {
@@ -180,6 +213,7 @@ final class Report
                     $engine = new Engine(parser:$this->parser, brands: new DisplayBrandDetector($trace));
                     $decision = $engine->evaluate($policy, $raw);
                     $action = $decision->action->value;
+                    $this->lastDecisions[] = [$alias,$mode,$extra,$action,$decision->reason];
                     if ($this->diagnostics !== null) {
                         if ($decision->action === Action::Review) {
                             $this->diagnostics->record([$dataset,$id,$name,$alias,$this->config->profileIds[$alias],

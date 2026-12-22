@@ -20,7 +20,7 @@ final class DisplayBrandDetector implements BrandDetector
     public function __construct(private readonly ?BrandTrace $trace = null) {}
 
     // null means the engine must stop for review before any allow rule.
-    public function impersonates(string $display, string $domain, array $brands): ?bool
+    public function impersonates(string $display, string $domain, array $brands, bool $unique = false): ?bool
     {
         $hits = [];
         if ($this->trace !== null) {
@@ -68,6 +68,9 @@ final class DisplayBrandDetector implements BrandDetector
             }
         }
 
+        if ($unique && ($uncertain || count($hits) !== 1)) {
+            return null;
+        }
         $spam = false;
         foreach ($hits as $rule) {
             if ($this->trace !== null) {

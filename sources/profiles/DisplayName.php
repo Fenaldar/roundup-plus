@@ -8,6 +8,28 @@ final class DisplayName
     /** @param list<string> $words Already separated from the actual mailbox. */
     public static function decode(array $words, bool $baseline = false, ?ParserTrace $trace = null): string
     {
+        return Normalize::unicode(self::join($words, $baseline, $trace));
+    }
+
+    /** Comparison only. Never return this text as a Sender or parse it as syntax. */
+    public static function comparison(array $words, bool $invisible, bool $quoted): array
+    {
+        $raw = self::join($words, false, null);
+        if (!preg_match('//u', $raw)) {
+            throw new InvalidSender('invalid-unicode');
+        }
+        $name = $invisible ? str_replace(["\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}"], '', $raw) : $raw;
+        $changed = $raw !== $name;
+        $name = Normalize::unicode($name);
+        if ((!$quoted && !$changed) || strpbrk($name, '()<>@,;:"\\[]') !== false
+            || str_contains($name, '=?') || str_contains($name, '?=')) {
+            throw new InvalidSender('ambiguous-display');
+        }
+        return [$name, $quoted ? ($changed ? 'quoted-invisible' : 'quoted') : 'invisible'];
+    }
+
+    private static function join(array $words, bool $baseline, ?ParserTrace $trace): string
+    {
         $name = '';
         $previousEncoded = false;
         foreach ($words as $word) {
@@ -33,7 +55,7 @@ final class DisplayName
             $previousEncoded = $encoded;
         }
         // Normalize after joining words so combining marks can span encoded words.
-        return Normalize::unicode($name);
+        return $name;
     }
 
     // RFC 2047 section 5 allows encoded words in comments, never inside

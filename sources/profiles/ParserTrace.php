@@ -11,6 +11,8 @@ final class ParserTrace
     public string $field = 'header-block';
     public string $position = '';
     public string $detail = '';
+    public string $foldTarget = '';
+    public string $indent = '';
     public bool $fold = false;
     public bool $quote = false;
     public bool $mime = false;
@@ -22,7 +24,8 @@ final class ParserTrace
         $continuation = preg_match('/^[ \t]/', $text);
         $field = $continuation ? $previous : strtolower(explode(':', $text, 2)[0]);
         $this->field = in_array($field, ['from','subject','sender','reply-to','return-path','cc','bcc','to',
-            'date','received','message-id','content-type','authentication-results'], true) ? $field : 'other';
+            'date','received','message-id','content-type','authentication-results','dkim-signature','arc-message-signature','arc-seal',
+            'arc-authentication-results','domainkey-signature'], true) ? $field : 'other';
         $this->position = "line $number";
         if ($field === 'from') {
             $this->fold = $this->fold || $continuation;

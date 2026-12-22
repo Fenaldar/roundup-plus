@@ -34,7 +34,7 @@ final class Loader
     private const SCHEMA = [
         'central' => ['whitelist', 'blacklist'],
         'mailbox' => ['engine', 'profile', 'whitelist', 'blacklist'],
-        'profile' => ['default', 'enabled', 'suffixes', 'brands'],
+        'profile' => ['default', 'enabled', 'suffixes', 'brands', 'quotedmime', 'invisiblebrands'],
         'brand' => ['name', 'hosts', 'titles', 'aliases', 'confusables'],
         'delivery' => ['mode', 'target'],
     ];
@@ -288,7 +288,13 @@ final class Loader
                     throw new ConfigError("$where missing $field list");
                 }
             }
-            $profiles[$id] = new Profile(Action::from($default), array_values($enabled), array_keys($suffixes), $selected);
+            foreach (['quotedmime', 'invisiblebrands'] as $option) {
+                if (!in_array($section[$option] ?? 'off', ['off', 'on'], true)) {
+                    throw new ConfigError("$where invalid $option");
+                }
+            }
+            $profiles[$id] = new Profile(Action::from($default), array_values($enabled), array_keys($suffixes),
+                $selected, ($section['quotedmime'] ?? 'off') === 'on', ($section['invisiblebrands'] ?? 'off') === 'on');
         }
         foreach ($all['mailbox'] as $alias => $section) {
             $mode = $section['engine'] ?? 'legacy';

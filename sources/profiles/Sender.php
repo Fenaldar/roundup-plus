@@ -121,11 +121,11 @@ final class Normalize
 final class SenderParser
 {
     // Only the offline comparison runner opts into the 214abe4 grammar.
-    public function __construct(private readonly bool $baseline = false) {}
+    public function __construct(private readonly bool $baseline = false, private readonly bool $legacyFolds = false) {}
 
     public function parse(string $headers, ?ParserTrace $trace = null): Sender
     {
-        $text = self::from($headers, $trace);
+        $text = $this->from($headers, $trace);
         $trace?->at('SenderParser::tokens');
         $tokens = $this->tokens($text, $trace);
         $trace?->at('SenderParser::parse');
@@ -145,8 +145,35 @@ final class SenderParser
         return new Sender($address->local, $address->domain, $display);
     }
 
+    /** Restricted retry for brand evidence only. Keep the mailbox outside all decoding. */
+    public function brandComparison(string $headers, Profile $profile): array
+    {
+        $text = $this->from($headers, null);
+        if ($this->baseline || !preg_match('/^([^<>]+?)[ \t]*<([^<> \t()"]+)>$/D', $text, $parts)) {
+            throw new InvalidSender('ambiguous-mailbox');
+        }
+        $address = Normalize::address($parts[2]);
+        $display = $parts[1];
+        $quoted = $profile->quotedMime && str_starts_with($display, '"=?') && str_ends_with($display, '?="');
+        if ($quoted) {
+            $words = preg_split('/[ \t]+/', substr($display, 1, -1));
+            foreach ($words as $word) {
+                if (!str_starts_with($word, '=?')) {
+                    throw new InvalidSender('invalid-encoding');
+                }
+            }
+        } else {
+            if (strpbrk($display, '()') !== false) {
+                throw new InvalidSender('ambiguous-display');
+            }
+            $words = $this->tokens($display, null);
+        }
+        [$name, $signal] = DisplayName::comparison($words, $profile->invisibleBrands, $quoted);
+        return [$name, $address->domain, $signal];
+    }
+
     // Only the raw header block is accepted. Unfold by removing CRLF, retaining WSP.
-    private static function from(string $headers, ?ParserTrace $trace): string
+    private function from(string $headers, ?ParserTrace $trace): string
     {
         if (strlen($headers) > 262144 || !str_ends_with($headers, "\r\n\r\n")
             || strpos($headers, "\r\n\r\n") !== strlen($headers) - 4) {
@@ -164,10 +191,15 @@ final class SenderParser
                 throw new InvalidSender('invalid-header-line');
             }
             if (preg_match('/^[ \t]/', $line)) {
+                $like = preg_match('/^[ \t]+(from|reply-to|sender|return-path|cc|bcc|to|subject|authentication-results)[ \t]*:/i',
+                    $line, $candidate);
+                $target = $like ? strtolower($candidate[1]) : '';
                 if ($field === null || trim($line) === ''
-                    || preg_match('/^[ \t]+(?:from|reply-to|sender|return-path|cc|bcc|to|subject)[ \t]*:/i', $line)) {
+                    || ($like && !($this->legacyFolds && $target === 'authentication-results'))) {
                     if ($trace) {
                         $trace->fold = true;
+                        $trace->foldTarget = $target;
+                        $trace->indent = $line[0] === "\t" ? 'tab' : 'space';
                         $trace->detail = $field === null ? 'orphan-fold' :
                             (trim($line) === '' ? 'blank-fold' : 'header-like-fold');
                     }

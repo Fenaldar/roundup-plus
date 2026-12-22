@@ -44,6 +44,12 @@ ensureBenchmark(count($stats) === 6 && count(readReport("$root/classified/sample
 $audit = readReport("$root/classified/assignments.csv");
 ensureBenchmark(count($audit) === 26 && $audit[25]['status'] === 'duplicate'
     && $audit[25]['sample_id'] === $audit[1]['sample_id'], 'audit duplicates');
+$cmd[5] = "$root/targeted-labels";
+invokeBenchmark(['--compare-targeted', ...$cmd], true);
+foreach (['strict','mime','fold','invisible','combined'] as $variant) {
+    ensureBenchmark(readReport("$root/targeted-labels/$variant/summary.csv") === $stats, 'targeted ground truth');
+}
+ensureBenchmark(readReport("$root/targeted-labels/changes.csv") === [], 'no ordinary changes');
 $cmd[5] = "$root/paired-labels";
 invokeBenchmark(['--compare-review', ...$cmd], true);
 foreach (['baseline','optimized'] as $name) {

@@ -147,6 +147,27 @@ CONF;
         }
         echo "ZIP stream, path and compression tests passed\n";
     }
+    mkdir("$root/target", 0700);
+    foreach ([
+        "From: \"=?UTF-8?Q?PayPal?=\" <a@other.test>",
+        "From: Pay\u{200B}Pal <a@other.test>",
+        "X-Test: ok\r\n Authentication-Results: hidden\r\nFrom: a@other.test",
+        "From: \"=?UTF-8?Q?Plain?=\" <a@other.test>",
+    ] as $i => $header) {
+        file_put_contents("$root/target/$i.eml", "$header\r\n\r\nbody");
+    }
+    invokeBenchmark(['--compare-targeted',$root,'A',"$root/target","$root/grid"], true);
+    $changes = readReport("$root/grid/changes.csv");
+    ensureBenchmark(count($changes) === 15 && array_sum(array_column($changes, 'new_spam')) === 12
+        && array_sum(array_column($changes, 'new_inbox')) === 0, 'paired decision deltas');
+    $folds = readReport("$root/grid/fold/review-diagnostics.csv");
+    ensureBenchmark(in_array('authentication-results', array_column($folds, 'fold_target'), true),
+        'bounded continuation target');
+    file_put_contents("$root/profiles.conf", str_replace('[profile open]',
+        "[profile open]\nquotedmime = \"on\"\ninvisiblebrands = \"on\"", $config));
+    invokeBenchmark([$root,'A',"$root/target","$root/options"], true);
+    ensureBenchmark(readReport("$root/options/summary.csv")[0]['spam'] === '2', 'profile switches');
+    file_put_contents("$root/profiles.conf", $config);
     require __DIR__ . '/review-diagnostics.php';
     require __DIR__ . '/benchmark-labels.php';
     symlink("$root/ham/ok.eml", "$root/spam/link.eml");

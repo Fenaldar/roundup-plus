@@ -182,3 +182,5 @@ Preserve RFC CRLF line endings. Missing separators, LF-only exports or
 headers over 256 KiB result in review. Original messages are never repaired.
 Subject decoding is report-only and capped at 8 KiB. Use a smaller batch
 if provider memory, execution time, disk quotas or archive limits intervene.
+
+[Phase 2.4.3a · Targeted parser comparison and ALL-INKL commands](targeted.md)
