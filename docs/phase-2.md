@@ -6,6 +6,8 @@ formats stay unchanged. Installing or editing a profile cannot activate it
 in a cron job. The preview has no IMAP dependency, reads no credentials and
 has no operation for writing mail, setting flags or advancing a checkpoint.
 
+For local EML directories and ZIP archives, see the [private benchmark guide](private-benchmark.md).
+
 ## Run a preview on Linux
 
 From a private checkout with 64-bit PHP 8.3 CLI and iconv, run the following

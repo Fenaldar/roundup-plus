@@ -22,7 +22,7 @@ function privatePath(string $path, bool $directory): string
     demand($stat && ($stat['mode'] & 0170777) === ($directory ? 0040700 : 0100600)
         && ($directory || $stat['nlink'] === 1), 'private-permissions-required');
     for ($parent = $directory ? $path : dirname($path); $parent !== '/'; $parent = dirname($parent)) {
-        demand(!file_exists("$parent/.git") && $parent !== dirname(__DIR__, 2), 'outside-checkout-required');
+        demand(!@file_exists("$parent/.git") && $parent !== dirname(__DIR__, 2), 'outside-checkout-required');
     }
     return $path;
 }
@@ -146,7 +146,9 @@ final class Samples
             }
             if ($header === null) {
                 $prefix .= $chunk;
-                if (preg_match('/\r?\n\r?\n/', $prefix, $separator, PREG_OFFSET_CAPTURE)) {
+                if (str_starts_with($prefix, "\r\n") || str_starts_with($prefix, "\n")) {
+                    $header = '';
+                } elseif (preg_match('/\r?\n\r?\n/', $prefix, $separator, PREG_OFFSET_CAPTURE)) {
                     $end = $separator[0][1] + strlen($separator[0][0]);
                     $header = $end <= self::HEADER ? substr($prefix, 0, $end) : '';
                 } elseif (strlen($prefix) >= self::HEADER) {

@@ -103,7 +103,30 @@ CONF;
     foreach ($samples as $name => $raw) {
         ensureBenchmark(file_get_contents("$root/spam/$name") === $raw, 'unchanged EML');
     }
+    mkdir("$root/batch", 0700);
+    for ($i = 0; $i < 120; ++$i) {
+        file_put_contents("$root/batch/$i.eml", array_values($samples)[$i % 4]);
+    }
+    invokeBenchmark([$root,'A,B',"$root/batch","$root/volume",'-','extra.list'], true);
+    $bulk = readReport("$root/volume/summary.csv");
+    ensureBenchmark(count(readReport("$root/volume/samples.csv")) === 1440 && count($bulk) === 12
+        && $bulk[5]['total'] === '120' && $bulk[5]['spam'] === '90' && $bulk[5]['review'] === '30'
+        && $bulk[5]['unicode_delta_pp'] === '25.0000' && $bulk[5]['blacklist_delta_pp'] === '25.0000',
+        '120 sample volume and denominators');
+    echo "120 synthetic messages, 1440 decisions and 12 paired totals passed\n";
+    mkdir("$root/invalid", 0700);
+    foreach (["From: a@foreign.test\n\nPRIVATE", "From: a@foreign.test\r\n",
+        "From: a@foreign.test\r\n" . str_repeat("X: test\r\n", 30000) . "\r\nPRIVATE"] as $i => $bad) {
+        file_put_contents("$root/invalid/$i.eml", $bad);
+    }
+    invokeBenchmark([$root,'A',"$root/invalid","$root/reviews"], true);
+    ensureBenchmark(readReport("$root/reviews/summary.csv")[0]['review'] === '3', 'preserve invalid headers');
     if (class_exists(ZipArchive::class)) {
+        $sparse = fopen("$root/large.zip", 'xb');
+        ftruncate($sparse, 268435457);
+        fclose($sparse);
+        invokeBenchmark([$root,'A',"$root/large.zip","$root/oversize"], false);
+        ensureBenchmark(!file_exists("$root/oversize/COMPLETE"), 'oversized archive rejected');
         makeArchive("$root/input.zip", $samples);
         $before = hash_file('sha256', "$root/input.zip");
         $args[2] = "$root/input.zip";

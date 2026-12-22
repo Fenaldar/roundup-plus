@@ -34,8 +34,11 @@ final class Csv
     public function row(array $values): void
     {
         $cells = array_map(fn($v) => self::safe((string)$v), $values);
-        $line = fputcsv($this->file, $cells, ',', '"', '', "\r\n");
-        demand($line !== false && ($this->bytes += $line) <= 268435456, 'report-size-or-write');
+        // Encode into memory first so a short write cannot produce a complete run.
+        $line = '"' . implode('","', str_replace('"', '""', $cells)) . "\"\r\n";
+        $length = strlen($line);
+        demand(($this->bytes += $length) <= 268435456 && fwrite($this->file, $line) === $length,
+            'report-size-or-write');
     }
 
     public function close(): void
@@ -95,7 +98,8 @@ final class Report
         }
         $this->details->close();
         $this->summary("$output/summary.csv");
-        demand(file_put_contents("$output/COMPLETE", "Complete\n") === 9, 'completion');
+        $marker = fopen("$output/COMPLETE", 'xb');
+        fclose($marker);
     }
 
     private static function subject(string $raw): string
