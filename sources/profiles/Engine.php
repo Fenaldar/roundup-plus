@@ -37,7 +37,7 @@ final readonly class Profile
         public Action $default,
         /** @var list<Stage> */ public array $enabled,
         /** @var list<string> */ public array $suffixes,
-        /** @var array<string,array{name:string,hosts:array}> */ public array $brands,
+        /** @var array<string,array{name:string,hosts:array,titles?:array}> */ public array $brands,
     ) {}
 }
 
@@ -73,8 +73,11 @@ final class NormalizedListMatcher implements ListMatcher
 {
     public function matches(MailboxAddress $sender, array $entries): bool
     {
-        $domain = $sender->domain;
-        $address = "address:$sender->local@$domain";
+        return self::matchesHost($sender->domain, $entries, "address:$sender->local@$sender->domain");
+    }
+
+    public static function matchesHost(string $domain, array $entries, ?string $address = null): bool
+    {
         $exact = "exact:$domain";
         foreach ($entries as $entry) {
             if ($entry === $address || $entry === $exact) {
@@ -94,15 +97,17 @@ final class NormalizedListMatcher implements ListMatcher
 interface BrandDetector
 {
     // A compatible host only clears suspicion. It never grants inbox access.
-    public function impersonates(string $display, string $domain, array $brands): bool;
+    public function impersonates(string $display, string $domain, array $brands): ?bool;
 }
+
+require_once __DIR__ . '/Brands.php';
 
 final readonly class Engine
 {
     public function __construct(
         private SenderParser $parser = new SenderParser(),
         private ?ListMatcher $lists = new NormalizedListMatcher(),
-        private ?BrandDetector $brands = null,
+        private ?BrandDetector $brands = new DisplayBrandDetector(),
     ) {}
 
     public function evaluate(MailboxPolicy $policy, string $headers): Decision

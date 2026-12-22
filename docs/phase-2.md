@@ -1,4 +1,4 @@
-# Phase 2.2 filter architecture
+# Phase 2.3 filter architecture
 
 This checkout adds an offline preview for synthetic headers. The 3.0.0 CLI,
 Ant installation ZIP and private roundup.ini, roundup.filter and roundup.data
@@ -23,8 +23,7 @@ printf 'From: Sample <sample@sender.example.de>\r\n\r\n' |
 ```
 
 Expected output is `{"action":"inbox","reason":"suffix"}`. With alias C
-the reason is `default`. Alias D returns `review` with
-`unavailable-brands` until an implementation is supplied. Exit 0 means
+the reason is `default`. Alias D checks Sample Brand and reaches the suffix here. Exit 0 means
 a normal inbox or spam decision, 2 means diagnostic review, and 1 means
 a configuration or runtime failure. Warnings and sanitized errors go to
 stderr. Only action and reason go to stdout. Do not pipe entire messages,
@@ -46,7 +45,7 @@ PHP, expanding variables or accepting arbitrary paths.
 | profile ID | default (`inbox` or `spam`), enabled (array) | suffixes and brands, required when their stages are enabled |
 | mailbox ALIAS | profile ID in `profile` | whitelist and blacklist file references |
 | central | Required reference for each enabled central list | Other list references |
-| brand ID | name and nonempty hosts | None |
+| brand ID | name and nonempty hosts | titles (ING only) |
 | delivery ALIAS | mode (`copy` or `move`) and target such as `/Spam` | Whole section can be omitted |
 
 At least one mailbox and one profile are required. Profiles are immutable
@@ -174,11 +173,50 @@ its switch is off. The grammar is unchanged. The example strict profile now
 enables the central whitelist. Try `From: a@sub.group.example.test` with
 alias A or B to see `inbox` and `central-whitelist`.
 
-Production brand detection is pending. An enabled,
-nonempty rule without its implementation returns review immediately. An empty
-rule cannot match. A recognized brand on an authorized host must continue
-evaluation. Only display name and normalized domain reach the brand detector.
-DecisionReport never includes raw input, list entries or credentials.
+## Display-name protection
+
+Enable `brands` in the profile and select the desired IDs, for example
+`brands = ["amazon", "ing"]`. Define each ID separately. These offline
+examples confer no list permission and do not verify sender ownership.
+
+```ini
+[brand amazon]
+name = "Amazon"
+hosts = ["tree:amazon.es"]
+
+[brand ing]
+name = "ING"
+hosts = ["exact:ing.marken.rp2.test"]
+titles = ["Musterperson"]
+```
+
+Use the same syntax for ADAC, DHL, PayPal, DKB, Trade Republic,
+Consorsbank and Sparkasse. Verify production hosts independently.
+Keep private settings outside the repository. No domains ship in the detector.
+
+DisplayBrandDetector quotes each configured NFC name literally and uses
+PCRE Unicode caseless matching. Letters, combining marks, numbers and
+connector punctuation (including underscore) belong to words. Hyphens
+and ordinary punctuation can surround tokens. Between words use 1–8
+Unicode space separators after sender parsing. A potential match with
+longer spacing or a regex failure requires review. There is no fuzzy,
+homoglyph or transliteration matching.
+
+Each selected hit (including overlapping names) needs its own exact host
+or label-boundary tree match on the parsed From domain. A mismatch wins
+over uncertainty, then review wins over any later permission. An authorized
+host merely continues evaluation. The report exposes only action and reason.
+
+RP2-054 uses one explicit exception. Only the complete decoded string
+`Ing. Surname` with that exact capitalization, one space and one 3–40
+letter surname (uppercase initial then lowercase letters) is eligible.
+ING must be the sole hit. Since service words can look like names, only
+locally confirmed surnames in the optional case-sensitive `titles` array
+clear this suspicion. Other name-shaped cases with an unauthorized host
+return `review/unavailable-brands`. Repeated titles, bare Ing, uppercase
+ING. and extra words retain ordinary checks. Never include service labels.
+A copied name can still fool this heuristic. It grants no whitelist entry
+and supplies no authentication.
 
 ## Legacy coexistence and future integration
 
@@ -205,8 +243,7 @@ does not remove IMAP races or guarantee exactly-once delivery.
 * **2.1** Sender parsing, MIME decoding and normalization are covered by the offline suite below.
 * **2.2** The offline suite covers real address, exact domain and tree matches,
   conflicts, duplicate suppression and mailbox isolation.
-* **2.3** Implement display-name brand checks after approval of token
-  boundaries, the title proposal and multi-brand policy. Cover all nine brands.
+* **2.3** The production display detector covers the nine catalog brands.
 * **2.4** Build the complete A–H fixture runner, report reasons and conflicting
   configuration scopes, and settle legacy selection and review/checkpoint
   semantics with read-only synthetic previews.

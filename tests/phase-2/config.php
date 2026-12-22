@@ -82,7 +82,16 @@ try {
     }
     $de = "From: a@example.de\r\n\r\n";
 
-    test($engine->evaluate($cfg->mailbox('D'), $de)->reason === 'unavailable-brands', 'staged brand');
+    test($engine->evaluate($cfg->mailbox('D'), $de)->reason === 'suffix', 'neutral display');
+    test($engine->evaluate($cfg->mailbox('D'), "From: Sample Brand <a@example.de>\r\n\r\n")->reason
+        === 'brands', 'selected brand before suffix');
+    $titleConfig = str_replace('name = "Sample Brand"', "name = \"ING\"\ntitles = [\"Musterperson\"]", $example);
+    file_put_contents($path, $titleConfig);
+    $titlePolicy = Loader::load($dir)->mailbox('D');
+    test($engine->evaluate($titlePolicy, "From: Ing. Musterperson <a@example.de>\r\n\r\n")->reason
+        === 'suffix', 'configured engineering title');
+    file_put_contents($path, str_replace('Musterperson', 'Ing. Service', $titleConfig));
+    invalid('invalid title surname');
     file_put_contents($list, '[]');
     file_put_contents($path, str_replace('enabled = []',
         'enabled = ["central-whitelist","local-whitelist","central-blacklist","local-blacklist"]', $example));

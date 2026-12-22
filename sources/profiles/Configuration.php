@@ -27,7 +27,7 @@ final class Loader
         'central' => ['whitelist', 'blacklist'],
         'mailbox' => ['profile', 'whitelist', 'blacklist'],
         'profile' => ['default', 'enabled', 'suffixes', 'brands'],
-        'brand' => ['name', 'hosts'],
+        'brand' => ['name', 'hosts', 'titles'],
         'delivery' => ['mode', 'target'],
     ];
     private array $warnings = [];
@@ -190,12 +190,23 @@ final class Loader
                 || preg_match('/\p{C}/u', $name) || !$hosts) {
                 throw new ConfigError("Brand $id requires a name and hosts");
             }
-            $key = strtolower(trim($name));
+            try {
+                $name = Normalize::unicode($name);
+            } catch (InvalidSender $e) {
+                throw new ConfigError("Brand $id " . $e->getMessage());
+            }
+            $key = strtolower($name);
+            $titles = self::strings($section['titles'] ?? [], "brand $id titles");
+            foreach ($titles as $surname) {
+                if ($key !== 'ing' || !preg_match('/^\p{Lu}\p{Ll}{2,39}$/uD', $surname)) {
+                    throw new ConfigError("Brand $id invalid title surname");
+                }
+            }
             if (isset($names[$key])) {
                 throw new ConfigError("Brand $id repeats a display name");
             }
             $names[$key] = true;
-            $brands[$id] = compact('name', 'hosts');
+            $brands[$id] = compact('name', 'hosts', 'titles');
         }
         foreach ($all['profile'] as $id => $section) {
             $where = "profile $id";

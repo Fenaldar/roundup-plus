@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use Roundup\Profiles\{Action, BrandDetector, Engine, MailboxPolicy,
+use Roundup\Profiles\{Action, Engine, MailboxPolicy,
     Normalize, NormalizedListMatcher, Profile, Stage};
 
 // Included by run.php. Only fixture IDs, aliases and decisions go into CI logs.
@@ -24,15 +24,8 @@ foreach (range(28, 44, 2) as $hostId) {
 }
 $local = ['address:lokal@ausnahme.rp2.test', 'address:konflikt@ausnahme.rp2.test'];
 
-// Synthetic brand double for these fixtures only. No production brand acceptance.
-$synthetic = new Engine(brands: new class implements BrandDetector {
-    public function impersonates(string $display, string $domain, array $brands): bool
-    {
-        return in_array($display, ['DHL Kundenservice', 'PayPal Service'], true)
-            || ($display === 'Amazon España' && in_array($domain,
-                ['fremdamazon.es', 'amazon.es.fremd.rp2.test'], true));
-    }
-});
+require_once __DIR__ . '/brands.php';
+brandEdges();
 $disabled = [
     'A' => [], 'B' => [], 'C' => [Stage::Suffix], 'D' => [Stage::Brands],
     'E' => [Stage::CentralAllow], 'F' => [Stage::LocalAllow],
@@ -47,6 +40,12 @@ $suffix = 'inbox/suffix';
 $brand = 'spam/brands';
 $intl = extension_loaded('intl');
 $cases = [
+    1 => ['A'=>$suffix], 2 => ['A'=>$suffix], 3 => ['A'=>$suffix],
+    4 => ['A'=>$spam], 5 => ['A'=>$spam], 6 => ['A'=>$spam], 7 => ['A'=>$spam],
+    46 => ['A'=>$allow], 47 => ['A'=>$allow], 48 => ['A'=>$brand],
+    49 => ['A'=>$brand], 50 => ['A'=>$brand], 51 => ['A'=>$suffix], 52 => ['A'=>$suffix],
+    53 => ['A'=>$suffix], 54 => ['A'=>$suffix], 55 => ['A'=>$brand], 56 => ['A'=>$brand],
+    105 => ['C'=>$brand], 106 => ['C'=>$brand], 107 => ['A'=>$allow], 108 => ['A'=>$allow],
     8 => ['A'=>$allow,'B'=>$allow], 9 => ['A'=>$spam], 10 => ['A'=>$spam],
     11 => ['A'=>$allow,'B'=>$allow], 12 => ['A'=>$spam], 13 => ['A'=>$allow,'B'=>$allow],
     14 => ['A'=>$spam], 15 => ['A'=>$allow], 16 => ['A'=>$allow], 17 => ['A'=>$spam],
@@ -63,13 +62,20 @@ $cases = [
     94 => ['A'=>$intl ? $allow : 'review/intl-required'], 95 => ['A'=>$spam],
     109 => ['A'=>$allow], 110 => ['A'=>$allow], 111 => ['A'=>$brand,'C'=>$brand], 112 => ['C'=>$brand],
 ];
+foreach (range(28, 45) as $id) {
+    $cases[$id] = ['A' => $id % 2 ? $brand : $allow];
+}
+foreach (range(99, 104) as $id) {
+    $cases[$id] = ['A' => $suffix];
+}
+ksort($cases);
 foreach ($cases as $id => $aliases) {
     $address = fixture($id);
     $display = explode(' | ', $rows[2][$id - 1])[2];
     foreach ($aliases as $alias => $expected) {
         $enabled = array_values(array_filter(Stage::cases(),
             fn(Stage $stage) => !in_array($stage, $disabled[$alias], true)));
-        $profile = new Profile($alias === 'C' ? Action::Inbox : Action::Spam, $enabled, ['de'], ['synthetic']);
+        $profile = new Profile($alias === 'C' ? Action::Inbox : Action::Spam, $enabled, ['de'], catalogBrands());
         $entries = $central + ['local-whitelist' => in_array($alias, ['A','E','F'], true) ? $local : []];
         if ($id >= 93 && $id <= 95 && $intl) {
             $entries['central-whitelist'][] = 'exact:xn--bcher-kva.rp2.test';
@@ -79,12 +85,13 @@ foreach ($cases as $id => $aliases) {
             // Exercise the real tree even when a brand hit would terminate evaluation first.
             $tree = new MailboxPolicy(new Profile(Action::Spam, [Stage::CentralAllow], [], []), $entries);
             checkDecision($engine, $tree, "From: $address\r\n\r\n", "$label tree", $id <= 110 ? $allow : $spam);
-            if (!$intl) {
-                continue; // Non-ASCII display requires intl. Only the tree component ran.
-            }
         }
-        checkDecision($synthetic, new MailboxPolicy($profile, $entries),
-            "From: $display <$address>\r\n\r\n", "$label synthetic-brand", $expected);
+        if (!$intl && in_array($id, [46,47,48,109,110,111,112], true)) {
+            $expected = 'review/intl-required';
+        }
+        $subject = $id === 53 ? "Subject: ING im Betreff, neutraler Name\r\n" : '';
+        checkDecision($engine, new MailboxPolicy($profile, $entries),
+            "From: $display <$address>\r\n$subject\r\n", $label, $expected);
     }
 }
 
@@ -113,7 +120,7 @@ foreach ([
     [[Stage::CentralAllow], $allow], [[Stage::LocalAllow], $exception], [[], $spam],
     [[Stage::Brands, Stage::CentralAllow], 'review/unavailable-brands'],
 ] as $i => [$enabled, $expected]) {
-    $policy = new MailboxPolicy(new Profile(Action::Spam, $enabled, [], ['sample']), $ties);
-    checkDecision($engine, $policy, $header, "scope-$i", $expected);
+    $policy = new MailboxPolicy(new Profile(Action::Spam, $enabled, [], catalogBrands()), $ties);
+    checkDecision(new Engine(brands: null), $policy, $header, "scope-$i", $expected);
 }
 checkDecision($engine, $policy, "From: broken@@example.test\r\n\r\n", 'invalid', 'review/invalid-address');

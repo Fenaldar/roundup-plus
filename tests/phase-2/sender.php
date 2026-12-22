@@ -23,24 +23,19 @@ if (isset($argv[1]) && $environment !== $argv[1]) {
     throw new RuntimeException('Unexpected extension matrix');
 }
 
-// Synthetic probes for the catalog only. No production brand or list logic.
+require_once __DIR__ . '/brands.php';
+// Record the identity passed to each production matcher.
 $probe = new class implements BrandDetector, ListMatcher {
     public array $calls = [];
     public function matches(MailboxAddress $sender, array $entries): bool
     {
         $this->calls[] = ['list', $sender->local, $sender->domain];
-        return in_array($sender->domain, $entries, true)
-            || in_array($sender->local . '@' . $sender->domain, $entries, true);
+        return (new Roundup\Profiles\NormalizedListMatcher())->matches($sender, $entries);
     }
-    public function impersonates(string $display, string $domain, array $brands): bool
+    public function impersonates(string $display, string $domain, array $brands): ?bool
     {
         $this->calls[] = ['brand', $display, $domain];
-        return match ($display) {
-            'ING Kundenservice' => $domain !== 'ing.marken.rp2.test',
-            'PayPal Service' => $domain !== 'paypal.marken.rp2.test',
-            'DHL Kundenservice (probe@dhl.marken.rp2.test)' => $domain !== 'dhl.marken.rp2.test',
-            default => false,
-        };
+        return (new Roundup\Profiles\DisplayBrandDetector())->impersonates($display, $domain, $brands);
     }
 };
 $parser = new SenderParser();
@@ -70,12 +65,12 @@ foreach ($catalog as $line) {
     }
     $headers = "Return-Path: <trusted@example.de>\r\nSender: fallback@example.de\r\n$from\r\n\r\n";
     $open = in_array($id, [80,91,92,98], true);
-    $allow = ['ing.marken.rp2.test', 'freigabe@einzel.rp2.test'];
+    $allow = ['exact:ing.marken.rp2.test', 'address:freigabe@einzel.rp2.test'];
     if ($id >= 93 && $id <= 96) {
-        $allow[] = 'xn--bcher-kva.rp2.test';
+        $allow[] = 'exact:xn--bcher-kva.rp2.test';
     }
     $policy = new MailboxPolicy(new Profile($open ? Action::Inbox : Action::Spam,
-        [Stage::Brands, Stage::CentralAllow, Stage::Suffix], $open ? [] : ['de'], ['fixture']),
+        [Stage::Brands, Stage::CentralAllow, Stage::Suffix], $open ? [] : ['de'], catalogBrands()),
         ['central-whitelist' => $allow]);
     $probe->calls = [];
     $result = $engine->evaluate($policy, $headers);
@@ -128,7 +123,7 @@ foreach ([
     confirm([$sender->local, $sender->domain, $sender->display] === [$local,'example.test',$display], "valid $i");
 }
 $untrusted = new MailboxPolicy(new Profile(Action::Inbox, [Stage::CentralBlock], [], []),
-    ['central-blacklist' => ['fake@example.de']]);
+    ['central-blacklist' => ['address:fake@example.de']]);
 $probe->calls = [];
 $original = "From: \"fake@example.de\" <Real@example.test>\r\nReply-To: fake@example.de\r\n"
     . "Sender: fake@example.de\r\nReturn-Path: <fake@example.de>\r\n\r\n";
