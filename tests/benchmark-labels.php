@@ -7,8 +7,10 @@ $other = "$root/also-legitimate";
 mkdir($in, 0700);
 mkdir($other, 0700);
 $messages = [];
+// Cross a read boundary without triggering the intentional 200:1 ZIP guard.
+$body = implode('', array_map(fn($n) => hash('sha256', "fixture-$n"), range(1,1100)));
 for ($i = 1; $i <= 24; ++$i) {
-    $text = "From: PayPal <user@same.example.test>\r\nSubject: sample\r\n\r\n" . str_repeat('x', 70000) . $i;
+    $text = "From: PayPal <user@same.example.test>\r\nSubject: sample\r\n\r\n" . $body . $i;
     $messages[sprintf('%02d.eml', $i)] = $text;
 }
 $messages['renamed.eml'] = $messages['01.eml'];
@@ -59,7 +61,7 @@ if (class_exists(ZipArchive::class)) {
 ensureBenchmark(file_get_contents($path) === $manual && file_get_contents("$in/01.eml") === $messages['01.eml']
     && file_get_contents("$root/deny.list") === '[]', 'never change source, labels or rules');
 foreach ([
-    str_repeat('0',64) . ' spam', $manual . $index[1]['sha256'] . ' spam',
+    $manual . str_repeat('0',64) . ' spam', $manual . $index[1]['sha256'] . ' spam',
     $index[0]['sha256'] . ' maybe', 'unknown legitimate', '# unresolved cross-population conflict',
 ] as $i => $invalid) {
     file_put_contents($path, $invalid);

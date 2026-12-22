@@ -41,6 +41,9 @@ try {
         echo "Private inventory complete.\n";
         exit(0);
     }
+    if (($argv[1] ?? '') === '--inventory' || ($argv[1] ?? '') === '--count-reviews') {
+        throw new Failure('invalid-arguments');
+    }
     $compare = ($argv[1] ?? '') === '--compare-review';
     if ($compare) {
         array_splice($argv, 1, 1);

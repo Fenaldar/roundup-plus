@@ -96,6 +96,125 @@ Die Aliasse und der Name der experimentellen Liste sind nicht Teil des
 Programmpakets. Der neue Vergleich liest keine alten Ergebnisse ein. Verzeichnisse müssen 0700 und Dateien 0600 haben. Bei Fehlern
 keine Teilergebnisse verwenden. Ein neuer Versuch erzeugt einen neuen Pfad.
 
+## Manuelle Klassifizierung
+
+Für einen korrigierten Lauf die folgenden Befehle in derselben privaten
+Bash-Sitzung ausführen. Die Klassifizierung gilt nur für die Auswertung.
+Sie verändert keine Entscheidung, aktiviert keine Regeln und führt nie zu
+einer Freigabe des Absenders oder einer ganzen Domain.
+
+### 1. Inventar anlegen
+
+```bash
+umask 077
+cd /tmp/roundup-benchmark/code-2.4.3
+B=/tmp/roundup-benchmark/bench
+I=$(mktemp -d "$B/results-labels-XXXXXXXX")
+read -r -p 'Optionaler legitimer Bestand, absoluter Pfad oder leer: ' H </dev/tty
+(
+  set -eu
+  test -n "$I"
+  set -- "$B/spam" "$I/index"
+  if [ -n "$H" ]; then set -- "$@" "$H"; fi
+  php83 sources/benchmark.php --inventory "$@"
+  test -f "$I/index/COMPLETE"
+  printf 'Privates Inventar: %s\n' "$I/index/inventory.csv"
+)
+```
+
+Die private inventory.csv offline als Text ansehen. Über source die
+manuell geprüften Nachrichten identifizieren. source_id ist nur eine
+laufabhängige Nummer. Ausschließlich den 64-stelligen Wert aus sha256
+verwenden. duplicate_of verweist bei identischen Kopien auf den ersten
+Eintrag. Auch Dateinamen und Hashes vertraulich behandeln.
+
+Der Hash umfasst alle unveränderten EML-Bytes einschließlich Header,
+Leerzeile, Body und eingebetteter Anhänge. Bei ZIPs zählen die entpackten
+Bytes des Eintrags. Der Inhalt wird blockweise gelesen und weder interpretiert
+noch gespeichert. Umbenennen und erneutes Verpacken ändern den Hash nicht.
+Andere Zeilenenden oder geänderte Header ergeben einen anderen Hash.
+
+### 2. Private Liste erzeugen
+
+Pro eindeutig bestätigter legitimer Nachricht den SHA-256-Wert aus dem
+Inventar einfügen. Mit einer leeren Zeile abschließen. Die Abfrage schreibt
+die Werte nicht in die Shell-Historie. Eine vorhandene Datei wird nicht
+überschrieben. Die Liste kann später mit einem lokalen Texteditor geprüft
+und um explizite spam-Zeilen ergänzt werden.
+
+```bash
+L="$I/manual.labels"
+(
+  set -euC
+  test -n "$I" && test -f "$I/index/COMPLETE" || exit 1
+  exec 3>"$L"
+  while read -r -p 'SHA-256 für legitimate, leer zum Beenden: ' S </dev/tty; do
+    [ -n "$S" ] || break
+    [[ "$S" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Ungültiger Hash, Liste prüfen.'; exit 1; }
+    printf '%s legitimate\n' "$S" >&3
+  done
+  exec 3>&-
+  printf 'Eindeutige markierte Nachrichten: '
+  tr 'A-F' 'a-f' < "$L" | sort -u | wc -l
+)
+```
+
+Dateiformat ist UTF-8 ohne BOM, Endung .labels, maximal 1 MiB und
+Dateimodus 0600. Jede Datenzeile enthält SHA-256, Leerraum und genau
+spam oder legitimate. Nur Leerzeilen und ganze Kommentarzeilen mit #
+werden ignoriert. Keine Adressen, Domains oder Betreffzeilen eintragen.
+Die private Datei bleibt außerhalb von Git.
+
+### 3. Beide Parser mit derselben Liste prüfen
+
+```bash
+(
+  set -eu
+  test -s "$L"
+  read -r -p 'Bisherige Mailbox-Aliasse, durch Kommas getrennt: ' A </dev/tty
+  read -r -p 'Zusätzliche .list-Datei oder leer: ' X </dev/tty
+  R=$(mktemp -d "$B/results-243-XXXXXXXX")
+  set -- "$B/config" "$A" "$B/spam" "$R/comparison" "${H:--}"
+  if [ -n "$X" ]; then set -- "$@" "$X"; fi
+  php83 sources/benchmark.php --compare-review --labels "$L" "$@"
+  test -f "$R/comparison/COMPLETE"
+  printf 'Neue private Auswertung: %s\n' "$R/comparison"
+  for V in baseline optimized; do
+    printf '\n%s\n' "$V"
+    cat "$R/comparison/$V/summary.csv"
+    grep -F ',"*","*","*",' "$R/comparison/$V/review-reasons.csv" || true
+  done
+)
+```
+
+Ohne --compare-review läuft der normale Detailbenchmark mit derselben
+Klassifizierung. Dieser schreibt auch das private samples.csv mit Adressen
+und Betreffzeilen. Ohne --labels bleibt die bisherige Zählweise je Datei
+erhalten. Für einen reinen Vergleich mit dem ursprünglichen Lauf daher
+den unklassifizierten Vergleich und die korrigierte Auswertung trennen.
+
+### Regeln und Auswertung
+
+* Eine explizite Zuordnung gilt vor der ursprünglichen Bestandszuordnung.
+  Ohne Eintrag gilt der Eingabebestand. Mit --labels zählt jeder identische
+  EML-Inhalt genau einmal über beide Bestände. Das gilt auch bei leerer
+  Liste. Gleichlautende Zuordnungen sind unschädlich.
+* Unbekannte Hashes, ungültige Werte, widersprüchliche Einträge oder ein
+  identischer Inhalt in beiden Beständen ohne explizite Entscheidung
+  stoppen den Lauf als Konfigurationsfehler. Ohne COMPLETE darf kein
+  Teilbericht ausgewertet werden.
+* assignments.csv ordnet jede Quelle dem Hash, der wirksamen Klasse, der
+  neuen Sample-ID und dem Status counted oder duplicate zu. Die erste
+  Kopie wird ausgewertet. Für Vergleiche zwischen Läufen den Hash verwenden.
+  Beide Parser erhalten die gleichen eindeutigen Nachrichten.
+* detection_pct ist der Spam-Anteil unter den tatsächlich als Spam
+  klassifizierten Nachrichten. false_positive_pct ist der Spam-Anteil unter
+  den als legitim klassifizierten Nachrichten. Reviews bleiben im Nenner
+  und zählen in keiner der beiden Quoten als Spam. Fehlt eine Klasse,
+  entfällt deren Ergebniszeile. Ein gezielt ausgewählter Bestand früherer
+  Fehlalarme ist keine repräsentative Stichprobe für die allgemeine
+  Fehlalarmquote.
+
 ## Eingaben und Vergleich
 
 Der optionale Schalter --compare-review akzeptiert die gleichen Argumente

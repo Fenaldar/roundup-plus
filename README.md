@@ -8,7 +8,8 @@ unless you explicitly enable verified moves.
 ## Unreleased offline profile tools
 
 [Private review diagnostics](docs/review-diagnostics.md) compare sender
-parsing on existing EML or ZIP samples and count review causes in previous
+parsing on existing EML or ZIP samples, apply optional private per-message
+labels for evaluation, and count review causes in previous
 [benchmark](docs/private-benchmark.md) reports. Run these tools in a
 separate private directory. The installed v3.0.0 runtime remains unchanged.
 

@@ -19,6 +19,16 @@ only summaries, review counts and sanitized review diagnostics. The
 --count-reviews option counts unique spam samples in a completed previous
 run without printing identities. Neither mode edits previous reports.
 
+## Manual classification
+
+Run `php83 sources/benchmark.php --inventory SPAM NEW_INDEX [LEGITIMATE]`
+to map local filenames to full-message SHA-256 values. Use
+`php83 sources/benchmark.php [--compare-review] --labels PRIVATE.labels CONFIG_DIR A,B SPAM NEW_OUTPUT [LEGITIMATE|-] [extra.list]`.
+Use canonical absolute paths and a private 0600 plain text file outside Git.
+One SHA-256 hex value, whitespace and either spam or legitimate per line.
+The [German step-by-step guide](review-diagnostics.md#manuelle-klassifizierung)
+covers duplicates, input conflicts, private mapping and interpretation.
+
 ## ALL-INKL installation
 
 Use a private SSH shell. Choose a directory **outside every public web
@@ -80,7 +90,7 @@ at 0700, input files at 0600, and the parent of the new report directory
 at 0700. No symbolic or hard links. Do not change data during a run.
 Use one flat directory per population with .eml files (case insensitive)
 or one ZIP per population. Keep legitimate mail separate and do not count
-duplicates or alternate copies as independent evidence. The tool counts
+duplicates or alternate copies as independent evidence. Without --labels the tool counts
 one observation per file and does not infer a ground truth label.
 
 ## Execution
