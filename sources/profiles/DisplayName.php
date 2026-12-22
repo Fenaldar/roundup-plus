@@ -6,14 +6,17 @@ namespace Roundup\Profiles;
 final class DisplayName
 {
     /** @param list<string> $words Already separated from the actual mailbox. */
-    public static function decode(array $words): string
+    public static function decode(array $words, bool $baseline = false, ?ParserTrace $trace = null): string
     {
         $name = '';
         $previousEncoded = false;
         foreach ($words as $word) {
             $encoded = str_contains($word, '=?');
             if ($encoded) {
-                $part = self::encodedWord($word);
+                $trace?->at('DisplayName::encodedWord');
+                $part = self::encodedWord($word, $baseline);
+                $trace?->inspect($part);
+                $trace?->at('DisplayName::decode');
             } elseif ($word[0] === '"') {
                 $part = preg_replace('/\\\\(.)/s', '$1', substr($word, 1, -1));
                 $part = str_replace("\t", ' ', $part);
@@ -33,9 +36,34 @@ final class DisplayName
         return Normalize::unicode($name);
     }
 
-    private static function encodedWord(string $word): string
+    // RFC 2047 section 5 allows encoded words in comments, never inside
+    // quoted strings. Validate only flat, whitespace-delimited words. Their
+    // decoded text is discarded and can never change mailbox structure.
+    public static function validateComment(string $raw, ?ParserTrace $trace): void
     {
-        if (strlen($word) > 75 || !preg_match('/^=\?([A-Za-z0-9._-]+)\?([BQ])\?([^?]+)\?=$/iD', $word, $m)) {
+        $body = substr($raw, 1, -1);
+        if (strpbrk($body, '()\\\\') !== false) {
+            throw new InvalidSender('invalid-quoted-text');
+        }
+        foreach (preg_split('/[ \\t]+/', $body) as $word) {
+            if (!str_contains($word, '=?')) {
+                continue;
+            }
+            $decoded = self::encodedWord($word, false);
+            $trace?->inspect($decoded);
+            Normalize::unicode($decoded);
+            if (strpbrk($decoded, '()<>@,;:"\\\\') !== false || str_contains($decoded, '=?')) {
+                throw new InvalidSender('ambiguous-comment');
+            }
+        }
+    }
+
+    private static function encodedWord(string $word, bool $baseline): string
+    {
+        // RFC 2231 section 5. The optional language is metadata only.
+        $language = $baseline ? '' : '(?:\\*[a-z]{2,3}(?:-[a-z]{4})?(?:-[a-z]{2}|-[0-9]{3})?)?';
+        if (strlen($word) > 75 || !preg_match('/^=\\?([A-Za-z0-9._-]+)' . $language
+            . '\\?([BQ])\\?([^?]+)\\?=$/iD', $word, $m)) {
             throw new InvalidSender('invalid-encoding');
         }
         $payload = $m[3];

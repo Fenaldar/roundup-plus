@@ -7,6 +7,7 @@ use Roundup\Profiles\{Action, BrandTrace, Configuration, DisplayBrandDetector, E
     InvalidSender, MailboxPolicy, Profile, SenderParser, Stage};
 
 require_once __DIR__ . '/Samples.php';
+require_once __DIR__ . '/ReviewDiagnostics.php';
 require_once __DIR__ . '/../profiles/Configuration.php';
 
 final class Csv
@@ -51,7 +52,9 @@ final class Report
 {
     private array $variants = [];
     private array $stats = [];
-    private Csv $details;
+    private ?Csv $details = null;
+    private ?ReviewDiagnostics $diagnostics = null;
+    private SenderParser $parser;
 
     public function __construct(private Configuration $config, array $aliases, ?array $extra)
     {
@@ -80,24 +83,39 @@ final class Report
         }
     }
 
-    public function write(string $output, array $datasets): void
+    public function write(string $output, array $datasets, bool $compare = false): void
     {
         demand(str_starts_with($output, '/') && basename($output) !== ''
             && !in_array(basename($output), ['.', '..'], true), 'output-path');
         $parent = privatePath(dirname($output), true);
         demand("$parent/" . basename($output) === $output && mkdir($output, 0700), 'new-directory-required');
-        $this->details = new Csv("$output/samples.csv", ['dataset','sample_id','source','mailbox','profile',
-            'unicode_mode','extra_blacklist','sender','display_name','subject','action','reason',
-            'detected_brand','unicode_signal','manual_review']);
+        $runs = $compare ? ["$output/baseline"=>clone $this, "$output/optimized"=>clone $this] : [$output=>$this];
+        foreach ($runs as $dir => $run) {
+            $run->parser = new SenderParser($dir === "$output/baseline");
+            if ($compare) {
+                demand(mkdir($dir, 0700), 'new-directory-required');
+                $run->diagnostics = new ReviewDiagnostics($dir, $run->parser);
+            } else {
+                $run->details = new Csv("$dir/samples.csv", ['dataset','sample_id','source','mailbox','profile',
+                    'unicode_mode','extra_blacklist','sender','display_name','subject','action','reason',
+                    'detected_brand','unicode_signal','manual_review']);
+            }
+        }
         foreach ($datasets as $dataset => $path) {
             $number = 0;
             foreach (Samples::read($path) as $name => $raw) {
-                $this->sample($dataset, sprintf('%s-%05d', $dataset, ++$number), $name, $raw);
+                $id = sprintf('%s-%05d', $dataset, ++$number);
+                foreach ($runs as $run) {
+                    $run->sample($dataset, $id, $name, $raw);
+                }
             }
             demand($number > 0, 'empty-dataset');
         }
-        $this->details->close();
-        $this->summary("$output/summary.csv");
+        foreach ($runs as $dir => $run) {
+            $run->details?->close();
+            $run->diagnostics?->close();
+            $run->summary("$dir/summary.csv");
+        }
         $marker = fopen("$output/COMPLETE", 'xb');
         fclose($marker);
     }
@@ -125,37 +143,46 @@ final class Report
 
     private function sample(string $dataset, string $id, string $name, string $raw): void
     {
-        $address = $display = '';
-        try {
-            $sender = (new SenderParser())->parse($raw);
-            $address = $sender->local . '@' . $sender->domain;
-            $display = $sender->display;
-        } catch (InvalidSender) {
-            // The production engine returns the diagnostic. Never guess a mailbox.
+        if ($this->details !== null) {
+            $address = $display = '';
+            try {
+                $sender = $this->parser->parse($raw);
+                $address = $sender->local . '@' . $sender->domain;
+                $display = $sender->display;
+            } catch (InvalidSender) {
+                // The production engine returns the diagnostic. Never guess a mailbox.
+            }
+            $subject = self::subject($raw);
         }
-        $subject = self::subject($raw);
         foreach ($this->variants as $alias => $modes) {
             foreach ($modes as $mode => $policies) {
                 foreach ($policies as $extra => $policy) {
                     $trace = new BrandTrace();
-                    $engine = new Engine(brands: new DisplayBrandDetector($trace));
+                    $engine = new Engine(parser:$this->parser, brands: new DisplayBrandDetector($trace));
                     $decision = $engine->evaluate($policy, $raw);
                     $action = $decision->action->value;
-                    $signal = match (true) {
-                        $decision->reason === 'invalid-unicode' => 'invalid-unicode',
-                        $decision->reason === 'unavailable-brands' => 'uncertain',
-                        !$trace->checked => 'not-evaluated',
-                        $trace->unicode => 'confusable',
-                        !array_filter($policy->profile->brands, fn($b) => $b['confusables'] ?? false) => 'off',
-                        default => 'none',
-                    };
-                    $suggest = '';
-                    if ($dataset === 'spam' && $decision->action === Action::Inbox) {
-                        $suggest = 'Review exact sender before blocking: address:' . $address;
+                    if ($this->diagnostics !== null) {
+                        if ($decision->action === Action::Review) {
+                            $this->diagnostics->record([$dataset,$id,$name,$alias,$this->config->profileIds[$alias],
+                                $mode,$extra], $decision->reason, $raw);
+                        }
+                    } else {
+                        $signal = match (true) {
+                            $decision->reason === 'invalid-unicode' => 'invalid-unicode',
+                            $decision->reason === 'unavailable-brands' => 'uncertain',
+                            !$trace->checked => 'not-evaluated',
+                            $trace->unicode => 'confusable',
+                            !array_filter($policy->profile->brands, fn($b) => $b['confusables'] ?? false) => 'off',
+                            default => 'none',
+                        };
+                        $suggest = '';
+                        if ($dataset === 'spam' && $decision->action === Action::Inbox) {
+                            $suggest = 'Review exact sender before blocking: address:' . $address;
+                        }
+                        $this->details->row([$dataset,$id,$name,$alias,$this->config->profileIds[$alias],
+                            $mode,$extra,$address,$display,$subject,$action,$decision->reason,
+                            implode(' | ', $trace->labels),$signal,$suggest]);
                     }
-                    $this->details->row([$dataset,$id,$name,$alias,$this->config->profileIds[$alias],
-                        $mode,$extra,$address,$display,$subject,$action,$decision->reason,
-                        implode(' | ', $trace->labels),$signal,$suggest]);
                     $this->stats[$dataset][$alias][$mode][$extra] ??= ['spam'=>0,'inbox'=>0,'review'=>0];
                     ++$this->stats[$dataset][$alias][$mode][$extra][$action];
                 }
@@ -167,7 +194,7 @@ final class Report
     {
         $csv = new Csv($path, ['dataset','mailbox','profile','unicode_mode','extra_blacklist',
             'brands_enabled','central_blacklist_enabled','total','spam','inbox','review',
-            'detection_pct','false_positive_pct','unicode_delta_pp','blacklist_delta_pp']);
+            'detection_pct','false_positive_pct','unicode_delta_pp','blacklist_delta_pp','review_pct']);
         foreach ($this->stats as $dataset => $mailboxes) {
             foreach ($mailboxes as $alias => $modes) {
                 $enabled = $this->config->mailbox($alias)->profile->enabled;
@@ -183,7 +210,7 @@ final class Report
                             (int)in_array(Stage::CentralBlock, $enabled, true),
                             $total,$counts['spam'],$counts['inbox'],$counts['review'],
                             $dataset === 'spam' ? $rate : '',$dataset === 'legitimate' ? $rate : '',
-                            $unicode,$blacklist]);
+                            $unicode,$blacklist,$pct($counts['review'])]);
                     }
                 }
             }

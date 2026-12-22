@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Roundup\Profiles;
 
 require_once __DIR__ . '/DisplayName.php';
+require_once __DIR__ . '/ParserTrace.php';
 
 final class InvalidSender extends \RuntimeException {}
 
@@ -119,24 +120,33 @@ final class Normalize
 
 final class SenderParser
 {
-    public function parse(string $headers): Sender
+    // Only the offline comparison runner opts into the 214abe4 grammar.
+    public function __construct(private readonly bool $baseline = false) {}
+
+    public function parse(string $headers, ?ParserTrace $trace = null): Sender
     {
-        $tokens = self::tokens(self::from($headers));
+        $text = self::from($headers, $trace);
+        $trace?->at('SenderParser::tokens');
+        $tokens = $this->tokens($text, $trace);
+        $trace?->at('SenderParser::parse');
         $count = count($tokens);
         $display = '';
         if ($count >= 5 && $tokens[$count - 5] === '<' && $tokens[$count - 1] === '>') {
-            $display = DisplayName::decode(array_slice($tokens, 0, -5));
+            $trace?->at('DisplayName::decode');
+            $display = DisplayName::decode(array_slice($tokens, 0, -5), $this->baseline, $trace);
+            $trace?->at('SenderParser::parse');
             $tokens = array_slice($tokens, -4, 3);
         }
         if (count($tokens) !== 3 || $tokens[1] !== '@') {
             throw new InvalidSender('invalid-address');
         }
+        $trace?->at('Normalize::address');
         $address = Normalize::address(implode('', $tokens));
         return new Sender($address->local, $address->domain, $display);
     }
 
     // Only the raw header block is accepted. Unfold by removing CRLF, retaining WSP.
-    private static function from(string $headers): string
+    private static function from(string $headers, ?ParserTrace $trace): string
     {
         if (strlen($headers) > 262144 || !str_ends_with($headers, "\r\n\r\n")
             || strpos($headers, "\r\n\r\n") !== strlen($headers) - 4) {
@@ -144,13 +154,23 @@ final class SenderParser
         }
         $from = null;
         $field = null;
-        foreach (explode("\r\n", substr($headers, 0, -4)) as $line) {
-            if (strlen($line) > 998 || preg_match('/[\x00-\x08\x0a-\x1f\x7f]/', $line)) {
+        foreach (explode("\r\n", substr($headers, 0, -4)) as $index => $line) {
+            $trace?->line($line, $index + 1, $field);
+            if (strlen($line) > 998 || preg_match('/[\\x00-\\x08\\x0a-\\x1f\\x7f]/', $line, $bad, PREG_OFFSET_CAPTURE)) {
+                if ($trace) {
+                    $trace->position .= ', byte ' . (strlen($line) > 998 ? 999 : $bad[0][1] + 1);
+                    $trace->detail = strlen($line) > 998 ? 'line-limit' : 'control-byte';
+                }
                 throw new InvalidSender('invalid-header-line');
             }
             if (preg_match('/^[ \t]/', $line)) {
                 if ($field === null || trim($line) === ''
                     || preg_match('/^[ \t]+(?:from|reply-to|sender|return-path|cc|bcc|to|subject)[ \t]*:/i', $line)) {
+                    if ($trace) {
+                        $trace->fold = true;
+                        $trace->detail = $field === null ? 'orphan-fold' :
+                            (trim($line) === '' ? 'blank-fold' : 'header-like-fold');
+                    }
                     throw new InvalidSender('ambiguous-fold');
                 }
                 if ($field === 'from') {
@@ -173,17 +193,19 @@ final class SenderParser
             }
         }
         if ($from === null || trim($from) === '') {
+            $trace?->at('SenderParser::from');
             throw new InvalidSender('missing-from');
         }
         return trim($from);
     }
 
     // Delimiters in quoted strings or comments cannot change mailbox structure.
-    private static function tokens(string $text): array
+    private function tokens(string $text, ?ParserTrace $trace): array
     {
         $result = [];
         $length = strlen($text);
         for ($i = 0; $i < $length;) {
+            $trace?->at('SenderParser::tokens', 'unfolded token byte ' . ($i + 1));
             $c = $text[$i];
             if ($c === ' ' || $c === "\t") {
                 ++$i;
@@ -207,7 +229,11 @@ final class SenderParser
                     }
                 }
                 $raw = substr($text, $start, $i - $start);
-                if ($depth || str_contains($raw, '=?')) {
+                if ($depth || (str_contains($raw, '=?') && ($c === '"' || $this->baseline))) {
+                    if ($trace) {
+                        $trace->detail = $depth ? 'unclosed-delimiter' :
+                            ($c === '"' ? 'mime-in-quotes' : 'mime-in-comment');
+                    }
                     throw new InvalidSender('invalid-quoted-text');
                 }
                 if ($c === '"' && (($start && !str_contains(" \t)<", $text[$start - 1]))
@@ -215,6 +241,10 @@ final class SenderParser
                     throw new InvalidSender('ambiguous-quote');
                 }
                 if ($c === '(') {
+                    if (str_contains($raw, '=?')) {
+                        $trace?->at('DisplayName::validateComment', 'unfolded token byte ' . ($start + 1));
+                        DisplayName::validateComment($raw, $trace);
+                    }
                     Normalize::unicode(str_replace("\t", ' ', $raw));
                 } else {
                     $result[] = $raw;

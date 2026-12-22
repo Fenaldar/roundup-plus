@@ -28,8 +28,13 @@ try {
             ' mbstring OK, ZIP ', class_exists(ZipArchive::class) ? 'available' : 'unavailable', "\n";
         exit(0);
     }
+    $compare = ($argv[1] ?? '') === '--compare-review';
+    if ($compare) {
+        array_splice($argv, 1, 1);
+        --$argc;
+    }
     if ($argc < 5 || $argc > 7) {
-        fwrite(STDERR, "Usage: php benchmark.php CONFIG_DIR A,B SPAM NEW_OUTPUT [LEGITIMATE|-] [extra.list]\n");
+        fwrite(STDERR, "Usage: php benchmark.php [--compare-review] CONFIG_DIR A,B SPAM NEW_OUTPUT [LEGITIMATE|-] [extra.list]\n");
         exit(1);
     }
     $datasets = ['spam'=>$argv[3]];
@@ -39,7 +44,7 @@ try {
     }
     [$config, $extra] = Loader::comparison(privatePath($argv[1], true), $argv[6] ?? null);
     $report = new Report($config, explode(',', $argv[2]), isset($argv[6]) ? $extra : null);
-    $report->write($argv[4], $datasets);
+    $report->write($argv[4], $datasets, $compare);
     echo "Private benchmark complete.\n";
 } catch (Throwable $e) {
     $reason = $e instanceof Failure ? $e->getMessage()

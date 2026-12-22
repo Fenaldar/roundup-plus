@@ -190,4 +190,5 @@ foreach ([
 }
 confirm($engine->evaluate($untrusted, "From: u\u{308}@example.test\r\n\r\n")->action === Action::Review,
     'never merge decomposed local parts');
+require __DIR__ . '/parser-diagnostics.php';
 echo "$checks sender assertions passed ($environment), RP2-080 through RP2-098\n";
