@@ -1,12 +1,19 @@
 # Roundup Plus private offline benchmark
 
+## Isolated brand comparisons
+
+Use [the 2.4.4c guide](phase-2.4.4c.md) for the opt-in brand experiment,
+its private edits, paired transitions and test catalog. This mode does not
+write samples.csv or source filenames. Its SHA-256 deduplication also applies
+without a label file. Existing modes retain their original output schemas.
+
 ## What runs
 
 This Linux CLI reads existing local EML samples and evaluates mailbox
 profiles with the production SenderParser, NormalizedListMatcher,
 DisplayBrandDetector and Engine. It performs no IMAP, SMTP, HTTP, DNS,
 attachment rendering, URL following, mailbox writes or checkpoint I/O.
-It never imports rules or converts a review into a delivery. Results
+It never installs rules or converts a review into a delivery. Results
 describe filter decisions. This is separate from the v3.0.0 installation.
 
 ## Optional review diagnostics

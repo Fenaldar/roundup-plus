@@ -44,9 +44,10 @@ try {
     if (($argv[1] ?? '') === '--inventory' || ($argv[1] ?? '') === '--count-reviews') {
         throw new Failure('invalid-arguments');
     }
+    $brands = ($argv[1] ?? '') === '--compare-brands';
     $targeted = ($argv[1] ?? '') === '--compare-targeted';
     $compare = $targeted || ($argv[1] ?? '') === '--compare-review';
-    if ($compare) {
+    if ($compare || $brands) {
         array_splice($argv, 1, 1);
         --$argc;
     }
@@ -57,8 +58,15 @@ try {
         array_splice($argv, 1, 2);
         $argc -= 2;
     }
+    $private = null;
+    if ($brands && ($argv[1] ?? '') === '--brand-dir') {
+        demand($argc >= 7, 'missing-brand-arguments');
+        $private = $argv[2];
+        array_splice($argv, 1, 2);
+        $argc -= 2;
+    }
     if ($argc < 5 || $argc > 7) {
-        fwrite(STDERR, "Usage: php benchmark.php [--compare-review|--compare-targeted] [--labels FILE] CONFIG_DIR A,B SPAM NEW_OUTPUT [LEGITIMATE|-] [extra.list]\n");
+        fwrite(STDERR, "Usage: php benchmark.php [--compare-review|--compare-targeted|--compare-brands] [--labels FILE] [--brand-dir DIR] CONFIG_DIR A,B SPAM NEW_OUTPUT [LEGITIMATE|-] [extra.list]\n");
         exit(1);
     }
     $datasets = ['spam'=>$argv[3]];
@@ -67,6 +75,14 @@ try {
         $datasets['legitimate'] = $argv[5];
     }
     [$config, $extra] = Loader::comparison(privatePath($argv[1], true), $argv[6] ?? null);
+    if ($brands) {
+        require_once __DIR__ . '/benchmark/BrandComparison.php';
+        $run = new Roundup\Benchmark\BrandComparison($config, explode(',', $argv[2]),
+            isset($argv[6]) ? $extra : null, $private);
+        $run->write($argv[4], $datasets, $labels ?? new Labels(null));
+        echo "Private brand comparison complete.\n";
+        exit(0);
+    }
     $report = new Report($config, explode(',', $argv[2]), isset($argv[6]) ? $extra : null);
     $report->write($argv[4], $datasets, $compare, $labels, $targeted);
     echo "Private benchmark complete.\n";

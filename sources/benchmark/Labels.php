@@ -13,8 +13,11 @@ final class Labels
     private array $seen = [];
     private array $numbers = [];
 
-    public function __construct(string $path)
+    public function __construct(?string $path)
     {
+        if ($path === null) {
+            return; // Brand comparison also deduplicates runs without overrides.
+        }
         privatePath($path, false);
         if (!str_ends_with($path, '.labels') || filesize($path) > 1048576) {
             throw new ConfigError('Invalid label file');

@@ -173,6 +173,7 @@ CONF;
     file_put_contents("$root/profiles.conf", $config);
     require __DIR__ . '/review-diagnostics.php';
     require __DIR__ . '/benchmark-labels.php';
+    require __DIR__ . '/benchmark-brands.php';
     symlink("$root/ham/ok.eml", "$root/spam/link.eml");
     invokeBenchmark([$root,'A',"$root/spam","$root/linked"], false);
     echo 'Private benchmark synthetic tests passed on PHP ', PHP_VERSION, ' ICU ', INTL_ICU_VERSION, "\n";
