@@ -1,4 +1,4 @@
-# Acceptance review through Phase 2.4
+# Acceptance review through Phase 2.4.1
 
 [Original German catalog](test-catalog.md), RP2-001 through RP2-126.
 Source SHA-256: `82050340ee221f0d9d52c2c7a3628a9c54dd26111c07f4c719583a0d2793f405`.
@@ -48,6 +48,16 @@ spam/central-blacklist, 117 and 121 yield inbox/suffix, and 118 yields
 spam/default in A and inbox/default in C. The omitted local file in 121
 differs from a missing named file. 116 verifies one effective block entry
 for that sender and one decision only. No delivery runs in this suite.
+
+## Separate advanced catalog
+
+[advanced.json](advanced.json) adds 46 Unicode cases and 23 label pairs
+across the 18 requested additions plus ING and PayPal. Each primary label
+and alias has an unrelated host and a matching synthetic host. The
+[advanced runner](advanced.php) checks these through loaded profiles,
+with supplemental negative configuration, precedence and interface tests.
+These cases run with intl and mbstring and do not alter the original
+catalog or matrix. See [design and limits](../../docs/advanced-spam.md).
 
 ## Integration considerations
 

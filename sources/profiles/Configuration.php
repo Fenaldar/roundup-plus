@@ -197,11 +197,6 @@ final class Loader
                 || preg_match('/\p{C}/u', $name) || !$hosts) {
                 throw new ConfigError("Brand $id requires a name and hosts");
             }
-            try {
-                $name = Normalize::unicode($name);
-            } catch (InvalidSender $e) {
-                throw new ConfigError("Brand $id " . $e->getMessage());
-            }
             $key = strtolower($name);
             $titles = self::strings($section['titles'] ?? [], "brand $id titles");
             foreach ($titles as $surname) {
@@ -234,7 +229,9 @@ final class Loader
                     throw new ConfigError("Brand $id repeats a display name");
                 }
                 $names[$canonical] = true;
-                if ($i > 0) {
+                if ($i === 0) {
+                    $name = $label;
+                } else {
                     $aliases[$i - 1] = $label;
                 }
             }

@@ -100,6 +100,9 @@ foreach ([
     [$auth,$fail,'spam/authentication'], [$own,$fail,'spam/own-domain'], [$score,$fail,'spam/score'],
     [$auth,new Evidence(),'review/unavailable-authentication'],
     [$own,new Evidence(),'review/unavailable-own-domain'],
+    [$auth,new Evidence(authentication:Authentication::Indeterminate),'review/unavailable-authentication'],
+    [$own,new Evidence(authentication:Authentication::Indeterminate),'review/unavailable-own-domain'],
+    [$auth,new Evidence(authentication:Authentication::AlignedPass),'inbox/central-whitelist'],
     [$content,new Evidence(content:'error'),'review/unavailable-content'],
     [$subject,new Evidence(),'review/unavailable-subject'],
     [$score,new Evidence(),'review/unavailable-score'],
@@ -112,3 +115,15 @@ foreach ([
     $result = (new Engine(checks:$checks))->evaluate($policy, $case[3] ?? $trusted, $input);
     verify($result->action->value . '/' . $result->reason === $expected, "additional check $i");
 }
+
+$strict = $load(str_replace('default = "inbox"', 'default = "spam"', $settings))->mailbox('T');
+$pass = new Evidence(authentication:Authentication::AlignedPass);
+$verdict = (new Engine(checks:$auth))->evaluate($strict, headersFor(4), $pass);
+verify($verdict->action->value . '/' . $verdict->reason === 'spam/default', 'auth pass cannot grant inbox');
+$verdict = (new Engine(checks:$subject))->evaluate($strict, headersFor(4), $fail);
+verify($verdict->reason === 'subject', 'subject independent of local whitelist');
+$verdict = $advanced->evaluate("From: P\u{0430}yPal <probe@other.advanced.test>\r\n\r\n");
+verify($verdict->reason === 'brands', 'valid spoof reaches brand stage');
+$verdict = $advanced->evaluate("From: P\u{0430}yPal <probe@@other.advanced.test>\r\n\r\n");
+verify($verdict->action->value . '/' . $verdict->reason === 'review/invalid-address',
+    'malformed mailbox takes precedence over spoof');

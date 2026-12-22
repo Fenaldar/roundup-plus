@@ -1,4 +1,4 @@
-# Phase 2.4 filter architecture
+# Phase 2.4.1 filter architecture
 
 This checkout adds an offline preview for synthetic headers. The 3.0.0 CLI,
 Ant installation ZIP and private roundup.ini, roundup.filter and roundup.data
@@ -45,7 +45,7 @@ PHP, expanding variables or accepting arbitrary paths.
 | profile ID | default (`inbox` or `spam`), enabled (array) | suffixes and brands, required when their stages are enabled |
 | mailbox ALIAS | profile ID in `profile` | engine (legacy by default), whitelist and blacklist file references |
 | central | Required reference for each enabled central list | Other list references |
-| brand ID | name and nonempty hosts | titles (ING only) |
+| brand ID | name and nonempty hosts | titles (ING only), aliases, confusables (off or icu) |
 | delivery ALIAS | mode (`copy` or `move`) and target such as `/Spam` | Whole section can be omitted |
 
 At least one mailbox and one profile are required. Profiles are immutable
@@ -199,8 +199,8 @@ PCRE Unicode caseless matching. Letters, combining marks, numbers and
 connector punctuation (including underscore) belong to words. Hyphens
 and ordinary punctuation can surround tokens. Between words use 1–8
 Unicode space separators after sender parsing. A potential match with
-longer spacing or a regex failure requires review. There is no fuzzy,
-homoglyph or transliteration matching.
+longer spacing or a regex failure requires review. See [advanced spam detection](advanced-spam.md) for per-brand aliases,
+opt-in ICU comparisons and the five disabled extension interfaces.
 
 Each selected hit (including overlapping names) needs its own exact host
 or label-boundary tree match on the parsed From domain. A mismatch wins
@@ -300,6 +300,7 @@ after resolving all outstanding work. Live state formats remain unchanged.
   conflicts, duplicate suppression and mailbox isolation.
 * **2.3** The production display detector covers the nine catalog brands.
 * **2.4** The A–H runner verifies routing, validation and simulated UID barriers.
+* **2.4.1** Unicode spoof checks and independent filter interfaces are available offline.
 * **2.5** Integrate the transport adapter only after those decisions. Run
   synthetic TLS copy, move, failure, recovery, status and attachment tests.
   Publish an evidence matrix for all 126 IDs before any deployment decision.

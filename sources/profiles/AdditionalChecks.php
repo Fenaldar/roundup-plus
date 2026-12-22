@@ -65,7 +65,7 @@ final readonly class AdditionalChecks
 
     public function evaluate(MailboxAddress $from, Evidence $data): ?Decision
     {
-        $auth = $data->authentication;
+        $auth = $data->authentication === Authentication::Indeterminate ? null : $data->authentication;
         foreach ([
             'authentication' => $this->authentication,
             'own-domain' => $this->ownDomain,
