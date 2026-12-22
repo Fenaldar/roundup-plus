@@ -11,7 +11,7 @@ function ensureBenchmark(bool $ok, string $test): void
         throw new RuntimeException("Benchmark test failed: $test");
     }
 }
-function invokeBenchmark(array $args, bool $success): void
+function invokeBenchmark(array $args, bool $success): string
 {
     $child = proc_open([PHP_BINARY, __DIR__ . '/../sources/benchmark.php', ...$args],
         [['pipe','r'],['pipe','w'],['pipe','w']], $pipes);
@@ -23,6 +23,7 @@ function invokeBenchmark(array $args, bool $success): void
     ensureBenchmark(!str_contains($output, '@') && !str_contains($output, 'PRIVATE')
         && !str_contains($output, sys_get_temp_dir()), 'sanitized console');
     ensureBenchmark($status === ($success ? 0 : 1), basename(end($args)) . " $output");
+    return $output;
 }
 function readReport(string $path): array
 {
@@ -114,6 +115,10 @@ CONF;
         && $bulk[5]['unicode_delta_pp'] === '25.0000' && $bulk[5]['blacklist_delta_pp'] === '25.0000',
         '120 sample volume and denominators');
     echo "120 synthetic messages, 1440 decisions and 12 paired totals passed\n";
+    $history = invokeBenchmark(['--count-reviews', "$root/volume"], true);
+    ensureBenchmark(str_contains($history, 'samples=120 decisions=1440 review_any=30 review_all=30')
+        && str_contains($history, 'invalid-address=30'), 'historical frequency audit');
+    invokeBenchmark(['--count-reviews', "$root/spam"], false);
     mkdir("$root/invalid", 0700);
     foreach (["From: a@foreign.test\n\nPRIVATE", "From: a@foreign.test\r\n",
         "From: a@foreign.test\r\n" . str_repeat("X: test\r\n", 30000) . "\r\nPRIVATE"] as $i => $bad) {

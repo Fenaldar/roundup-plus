@@ -1,3 +1,8 @@
+Unreleased — Phase 2.4.3 offline tools
+Validate bounded RFC 2047 comment words and RFC 2231 language tags.
+Compare review diagnostics and sample counts privately without raw headers.
+Preserve strict sender validation, live recovery and checkpoint behavior.
+
 3.0.0 20261221
 First stable Roundup Plus release, following Seanox 2.x
 

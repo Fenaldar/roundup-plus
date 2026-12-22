@@ -9,6 +9,16 @@ attachment rendering, URL following, mailbox writes or checkpoint I/O.
 It never imports rules or converts a review into a delivery. Results
 describe filter decisions. This is separate from the v3.0.0 installation.
 
+## Optional review diagnostics
+
+Use [the ALL-INKL diagnostic instructions](review-diagnostics.md) for an
+existing installation. The regular CLI retains its samples.csv and appends
+review_pct to summary.csv. The --compare-review mode uses identical input
+bytes and policy variants for the baseline and optimized parsers. It writes
+only summaries, review counts and sanitized review diagnostics. The
+--count-reviews option counts unique spam samples in a completed previous
+run without printing identities. Neither mode edits previous reports.
+
 ## ALL-INKL installation
 
 Use a private SSH shell. Choose a directory **outside every public web

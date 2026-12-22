@@ -71,6 +71,52 @@ final class ReviewDiagnostics
         $csv->close();
     }
 
+    // Inspect one completed historical run. Sample IDs restart in each run.
+    // Never echo arbitrary CSV values, including unknown reason strings.
+    public static function historical(string $directory): void
+    {
+        privatePath($directory, true);
+        privatePath($directory . '/COMPLETE', false);
+        $path = privatePath($directory . '/samples.csv', false);
+        demand(filesize($path) <= 268435456, 'report-size');
+        $file = fopen($path, 'rb');
+        $names = fgetcsv($file, null, ',', '"', '');
+        demand(is_array($names) && count(array_unique($names)) === count($names)
+            && !array_diff(['dataset','sample_id','action','reason'], $names), 'report-columns');
+        $seen = $reviews = $reasons = [];
+        $decisions = 0;
+        while (($cells = fgetcsv($file, 1048576, ',', '"', '')) !== false) {
+            demand(count($cells) === count($names), 'report-row');
+            $row = array_combine($names, $cells);
+            if ($row['dataset'] !== 'spam') {
+                continue;
+            }
+            $id = $row['sample_id'];
+            demand(preg_match('/^spam-[0-9]{5}$/D', $id) === 1
+                && in_array($row['action'], ['inbox','spam','review'], true), 'report-row');
+            ++$decisions;
+            $seen[$id] = ($seen[$id] ?? 0) + 1;
+            if ($row['action'] !== 'review') {
+                continue;
+            }
+            $reason = $row['reason'];
+            if (self::explain($reason) === self::explain('')) {
+                $reason = 'other';
+            }
+            $reviews[$id] = ($reviews[$id] ?? 0) + 1;
+            $reasons[$reason][$id] = true;
+        }
+        demand(feof($file) && $seen && count(array_unique($seen)) === 1, 'incomplete-report');
+        fclose($file);
+        $always = count(array_intersect_assoc($reviews, $seen));
+        printf("samples=%d decisions=%d review_any=%d review_all=%d\n",
+            count($seen), $decisions, count($reviews), $always);
+        ksort($reasons);
+        foreach ($reasons as $reason => $ids) {
+            printf("%s=%d\n", $reason, count($ids));
+        }
+    }
+
     private static function explain(string $reason): string
     {
         return match ($reason) {

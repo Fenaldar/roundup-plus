@@ -1,4 +1,4 @@
-# Phase 2.4.1 filter architecture
+# Phase 2.4.3 filter architecture
 
 This checkout adds an offline preview for synthetic headers. The 3.0.0 CLI,
 Ant installation ZIP and private roundup.ini, roundup.filter and roundup.data
@@ -105,7 +105,9 @@ UTF-8 headers. It does not authenticate a sender.
    padding, strict escape validation, a 75-byte limit and lossless charset
    conversion. Whitespace between adjacent encoded words is dropped. The
    supported charsets are UTF-8, US-ASCII, ISO-8859-1, ISO-8859-15 and
-   Windows-1252. Unknown charsets, encoded words inside quotes or comments,
+   Windows-1252. A constrained RFC 2231 language tag is metadata only.
+   Validate separated MIME words in flat comments and discard the comments.
+   Unknown charsets, encoded words inside quotes, ambiguous comments,
    broken words and decoded controls require review. The decoded phrase
    is NFC-normalized and never parsed again as a mailbox.
 4. Normalize applies the same address rules to configuration and mail.
@@ -129,6 +131,11 @@ is a separate header. Both are ignored for policy. Return-Path is also
 ignored. The SMTP envelope is outside this API. None can replace From.
 This narrows the experimental Phase 2.0 matcher interface. It does not
 change any 3.0.0 code or saved state.
+
+See [review diagnostics](review-diagnostics.md) for the comparison with
+214abe4, rejection categories and a future journal design. The offline
+revision now uses profile-v3 to distinguish the changed parser grammar.
+The simulated review barrier and legacy checkpoints are unchanged.
 
 ### PHP 8.3 extensions
 

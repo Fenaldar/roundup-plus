@@ -28,6 +28,10 @@ try {
             ' mbstring OK, ZIP ', class_exists(ZipArchive::class) ? 'available' : 'unavailable', "\n";
         exit(0);
     }
+    if ($argc === 3 && $argv[1] === '--count-reviews') {
+        Roundup\Benchmark\ReviewDiagnostics::historical($argv[2]);
+        exit(0);
+    }
     $compare = ($argv[1] ?? '') === '--compare-review';
     if ($compare) {
         array_splice($argv, 1, 1);
