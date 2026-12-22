@@ -34,7 +34,7 @@ final class Loader
         'central' => ['whitelist', 'blacklist'],
         'mailbox' => ['engine', 'profile', 'whitelist', 'blacklist'],
         'profile' => ['default', 'enabled', 'suffixes', 'brands'],
-        'brand' => ['name', 'hosts', 'titles'],
+        'brand' => ['name', 'hosts', 'titles', 'aliases', 'confusables'],
         'delivery' => ['mode', 'target'],
     ];
     private array $warnings = [];
@@ -209,11 +209,36 @@ final class Loader
                     throw new ConfigError("Brand $id invalid title surname");
                 }
             }
-            if (isset($names[$key])) {
-                throw new ConfigError("Brand $id repeats a display name");
+            $aliases = self::strings($section['aliases'] ?? [], "brand $id aliases");
+            $mode = $section['confusables'] ?? 'off';
+            if (!in_array($mode, ['off', 'icu'], true) || count($aliases) > 16) {
+                throw new ConfigError("Brand $id invalid confusables setting or too many aliases");
             }
-            $names[$key] = true;
-            $brands[$id] = compact('name', 'hosts', 'titles');
+            $confusables = $mode === 'icu';
+            if ($confusables && !Confusables::available()) {
+                throw new ConfigError("Brand $id requires ICU spoof checking and mbstring");
+            }
+            foreach ([$name, ...$aliases] as $i => $label) {
+                try {
+                    $label = Normalize::unicode($label);
+                } catch (InvalidSender $e) {
+                    throw new ConfigError("Brand $id " . $e->getMessage());
+                }
+                if (strlen($label) > 256 || preg_match('/^\p{Zs}|\p{Zs}$/uD', $label)) {
+                    throw new ConfigError("Brand $id invalid display name");
+                }
+                $canonical = preg_replace('/\p{Zs}++/u', ' ', $label);
+                $canonical = function_exists('mb_strtolower')
+                    ? mb_strtolower($canonical, 'UTF-8') : strtolower($canonical);
+                if (isset($names[$canonical])) {
+                    throw new ConfigError("Brand $id repeats a display name");
+                }
+                $names[$canonical] = true;
+                if ($i > 0) {
+                    $aliases[$i - 1] = $label;
+                }
+            }
+            $brands[$id] = compact('name', 'hosts', 'titles', 'aliases', 'confusables');
         }
         foreach ($all['profile'] as $id => $section) {
             $where = "profile $id";

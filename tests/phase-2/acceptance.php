@@ -160,6 +160,9 @@ try {
     echo implode("\n", $observed) . "\n";
     verify($recorded === $observed, 'committed acceptance matrix matches observed rows');
     require __DIR__ . '/coexistence.php';
+    if (extension_loaded('mbstring')) {
+        require __DIR__ . '/advanced.php';
+    }
 } finally {
     foreach (array_keys($base) as $name) {
         if (is_file("$dir/$name")) {

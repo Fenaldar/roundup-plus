@@ -53,7 +53,7 @@ final readonly class ProfileRun
     {
         // Conservative snapshot identity. Even order-only changes may stop recovery.
         $this->revision = hash('sha256', json_encode([
-            'profile-v1', strtolower($alias), $policy, $plan, PHP_VERSION, PCRE_VERSION,
+            'profile-v2', strtolower($alias), $policy, $plan, PHP_VERSION, PCRE_VERSION,
             defined('INTL_ICU_VERSION') ? INTL_ICU_VERSION : null, extension_loaded('mbstring'),
         ], JSON_THROW_ON_ERROR));
     }

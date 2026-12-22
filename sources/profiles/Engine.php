@@ -37,7 +37,7 @@ final readonly class Profile
         public Action $default,
         /** @var list<Stage> */ public array $enabled,
         /** @var list<string> */ public array $suffixes,
-        /** @var array<string,array{name:string,hosts:array,titles?:array}> */ public array $brands,
+        /** @var array<string,array{name:string,hosts:array,titles?:array,aliases?:array,confusables?:bool}> */ public array $brands,
     ) {}
 }
 
@@ -101,6 +101,7 @@ interface BrandDetector
 }
 
 require_once __DIR__ . '/Brands.php';
+require_once __DIR__ . '/AdditionalChecks.php';
 
 final readonly class Engine
 {
@@ -108,9 +109,10 @@ final readonly class Engine
         private SenderParser $parser = new SenderParser(),
         private ?ListMatcher $lists = new NormalizedListMatcher(),
         private ?BrandDetector $brands = new DisplayBrandDetector(),
+        private ?AdditionalChecks $checks = null,
     ) {}
 
-    public function evaluate(MailboxPolicy $policy, string $headers): Decision
+    public function evaluate(MailboxPolicy $policy, string $headers, ?Evidence $evidence = null): Decision
     {
         try {
             $sender = $this->parser->parse($headers);
@@ -119,6 +121,13 @@ final readonly class Engine
         }
         $profile = $policy->profile;
         foreach (Stage::cases() as $stage) {
+            // Run once at the allow boundary, even when local allow is disabled.
+            if ($stage === Stage::LocalAllow && $this->checks !== null) {
+                $decision = $this->checks->evaluate($sender->mailbox(), $evidence ?? new Evidence());
+                if ($decision !== null) {
+                    return $decision;
+                }
+            }
             if (!in_array($stage, $profile->enabled, true)) {
                 continue;
             }

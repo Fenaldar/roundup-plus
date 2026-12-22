@@ -92,6 +92,10 @@ try {
         === 'suffix', 'configured engineering title');
     file_put_contents($path, str_replace('Musterperson', 'Ing. Service', $titleConfig));
     invalid('invalid title surname');
+    if (!Roundup\Profiles\Confusables::available()) {
+        file_put_contents($path, str_replace('[brand sample]', "[brand sample]\nconfusables = \"icu\"", $example));
+        invalid('requires ICU');
+    }
     file_put_contents($list, '[]');
     file_put_contents($path, str_replace('enabled = []',
         'enabled = ["central-whitelist","local-whitelist","central-blacklist","local-blacklist"]', $example));

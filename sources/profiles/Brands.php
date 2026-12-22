@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Roundup\Profiles;
 
+require_once __DIR__ . '/Confusables.php';
+
 final class DisplayBrandDetector implements BrandDetector
 {
     private const WORD = '[\p{L}\p{M}\p{N}\p{Pc}]';
@@ -11,6 +13,7 @@ final class DisplayBrandDetector implements BrandDetector
     public function impersonates(string $display, string $domain, array $brands): ?bool
     {
         $hits = [];
+        $checker = new Confusables();
         $uncertain = false;
         $compact = preg_replace('/\p{Zs}{9,}+/u', ' ', $display);
         if ($compact === null) {
@@ -22,19 +25,30 @@ final class DisplayBrandDetector implements BrandDetector
                 $uncertain = true;
                 continue;
             }
-            $parts = preg_split('/\p{Zs}++/u', $rule['name']);
-            if (!$parts || in_array('', $parts, true)) {
-                $uncertain = true;
-                continue;
-            }
-            $literal = implode('\p{Zs}{1,8}+', array_map(fn($part) => preg_quote($part, '~'), $parts));
-            $pattern = '~(?<!' . self::WORD . ')' . $literal . '(?!' . self::WORD . ')~iu';
-            $match = preg_match($pattern, $display);
-            if ($match === 1) {
-                $hits[] = $rule;
-            } elseif ($match === false || (count($parts) > 1 && $compact !== $display
-                && preg_match($pattern, $compact) !== 0)) {
-                $uncertain = true;
+            foreach ([$rule['name'], ...($rule['aliases'] ?? [])] as $name) {
+                $parts = preg_split('/\p{Zs}++/u', $name);
+                if (!$parts || in_array('', $parts, true)) {
+                    $uncertain = true;
+                    continue;
+                }
+                $literal = implode('\p{Zs}{1,8}+', array_map(fn($part) => preg_quote($part, '~'), $parts));
+                $pattern = '~(?<!' . self::WORD . ')' . $literal . '(?!' . self::WORD . ')~iu';
+                $match = preg_match($pattern, $display);
+                if ($match === 1) {
+                    $hits[] = $rule;
+                    break;
+                } elseif ($match === false || (count($parts) > 1 && $compact !== $display
+                    && preg_match($pattern, $compact) !== 0)) {
+                    $uncertain = true;
+                }
+                if ($rule['confusables'] ?? false) {
+                    $similar = $checker->matches($display, $name);
+                    if ($similar === true) {
+                        $hits[] = $rule;
+                        break;
+                    }
+                    $uncertain = $uncertain || $similar === null;
+                }
             }
         }
 
