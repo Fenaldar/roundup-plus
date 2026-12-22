@@ -52,10 +52,14 @@ function verifyBrandGrid(Configuration $config): void
     $approved = [];
     while (($row = fgetcsv($table, null, ',', '"', '')) !== false) {
         $r = array_combine($fields, $row);
+        // Keep the 2.4.4a experiment reproducible as the research table evolves.
+        if ($r['catalog_244a'] !== 'ja') {
+            continue;
+        }
         $id = $r['brand_id'];
         $domain = $r['domain'];
-        $host = $r['status'] === 'bestätigt' ? "exact:$domain" : '';
-        if ($r['proposed_host'] !== $host || !isset($all[$id]) || $all[$id]['name'] !== $r['brand']) {
+        $host = in_array("exact:$domain", $all[$id]['hosts'] ?? [], true) ? "exact:$domain" : '';
+        if ($r['host_244a'] !== $host || !isset($all[$id]) || $all[$id]['name'] !== $r['brand']) {
             throw new RuntimeException('Research / rule mismatch');
         }
         if ($host !== '') {
@@ -104,6 +108,9 @@ function verifyBrandGrid(Configuration $config): void
     $check("P\u{0430}yPal", 'other.example.test', 'XXII'); // Cyrillic a, ICU off
     $check("Str\u{0456}pe", 'other.example.test', 'XXII');
     $check('Mia Beispiel', 'paypal-security.example.test', 'XXII');
+    if ($count !== 238) {
+        throw new RuntimeException('Historical fixture count changed');
+    }
     echo "$count synthetic cases, ", 4 * $count, " decisions passed\n";
 }
 

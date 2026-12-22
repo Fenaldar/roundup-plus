@@ -43,6 +43,9 @@ try {
     chmod($path, 0600);
     if (extension_loaded('intl')) {
         verifyBrandGrid(Loader::load($dir));
+        if (extension_loaded('mbstring')) {
+            require __DIR__ . '/brands-244b.php';
+        }
     } else {
         invalid('intl-required'); // Unicode in the official BZSt name
     }
