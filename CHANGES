@@ -94,3 +94,9 @@ CR: Filter: Headers can now be filtered in raw format and decoded
 
 1.0.0 20180127
 NT: Roundup is available as release
+
+Unreleased — Phase 2.4.3 offline tools
+Validate bounded RFC 2047 comment words and RFC 2231 language tags.
+Compare review diagnostics and sample counts privately without raw headers.
+Preserve strict sender validation, live recovery and checkpoint behavior.
+Compare manual per-message labels and deduplicate byte-identical samples.

@@ -1,7 +1,7 @@
 name: Offline IMAP tests
 on:
   push:
-    branches: [feature/phase-1, master]
+    branches: [feature/phase-1, feature/phase-2, master]
   pull_request:
     branches: [master]
     types: [opened, reopened, ready_for_review, synchronize]
@@ -19,11 +19,19 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y php8.3-cli php8.3-imap ant unzip
-          php8.3 -l sources/roundup.php
-          php8.3 -l sources/move.php
-          php8.3 -l tests/run.php
+          sudo apt-get install -y php8.3-cli php8.3-imap php8.3-intl php8.3-mbstring php8.3-zip ant unzip
+          find sources tests -name '*.php' -print0 | xargs -0 -n1 php8.3 -l
           php8.3 tests/run.php
+          php8.3 tests/benchmark.php
+          php8.3 -r 'exit(extension_loaded("intl") ? 0 : 1);'
+          php8.3 tests/phase-2/run.php
+          php8.3 -n -d extension=iconv tests/phase-2/run.php
+          php8.3 tests/phase-2/sender.php intl/mb
+          php8.3 -n -d extension=iconv -d extension=intl tests/phase-2/sender.php intl/no-mb
+          php8.3 -n -d extension=iconv -d extension=mbstring tests/phase-2/sender.php no-intl/mb
+          php8.3 -n -d extension=iconv tests/phase-2/sender.php no-intl/no-mb
+          php8.3 tests/phase-2/config.php
+          php8.3 -n -d extension=iconv tests/phase-2/config.php
           python3 tests/loopback.py php8.3
           python3 tests/moves.py php8.3
           ant -f development/build.xml release
@@ -44,6 +52,24 @@ jobs:
           path: release/roundup-plus-3.0.0.zip
           if-no-files-found: error
           retention-days: 3
+
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Synthetic benchmark on PHP 8.3.37
+        run: |
+          docker run --rm -v "$PWD:/app:ro" -w /app php:8.3.37-cli-bookworm sh -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends libicu-dev libzip-dev
+            docker-php-ext-install -j2 intl zip >/dev/null
+            php -r "exit(PHP_VERSION === \"8.3.37\" && extension_loaded(\"zip\") ? 0 : 1);"
+            php sources/benchmark.php --check
+            php tests/benchmark.php
+          '
 
   # Only the PR #1 merge from the original 2.x master can publish this version.
   release:
