@@ -60,7 +60,12 @@ final class Labels
         fclose(fopen("$output/COMPLETE", 'xb'));
     }
 
-    public function assign(string $hash, string $origin, string $source, Csv $audit): ?array
+    public function basis(string $hash): string
+    {
+        return isset($this->manual[$hash]) ? 'manual' : 'dataset';
+    }
+
+    public function assign(string $hash, string $origin, string $source, ?Csv $audit): ?array
     {
         $effective = $this->manual[$hash] ?? $origin;
         $duplicate = isset($this->seen[$hash]);
@@ -71,7 +76,7 @@ final class Labels
             $this->numbers[$effective] = ($this->numbers[$effective] ?? 0) + 1;
             $this->seen[$hash] = [$effective, sprintf('%s-%05d', $effective, $this->numbers[$effective])];
         }
-        $audit->row([$origin,$source,$hash,$effective,$this->seen[$hash][1],
+        $audit?->row([$origin,$source,$hash,$effective,$this->seen[$hash][1],
             isset($this->manual[$hash]) ? 'manual' : 'dataset', $duplicate ? 'duplicate' : 'counted']);
         return $duplicate ? null : $this->seen[$hash];
     }

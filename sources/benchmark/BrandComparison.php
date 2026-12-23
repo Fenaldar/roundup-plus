@@ -53,7 +53,7 @@ final class BrandComparison
         }
     }
 
-    private static function revision(): string
+    public static function revision(): string
     {
         $root = dirname(__DIR__, 2);
         $path = "$root/.git/HEAD";

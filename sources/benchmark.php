@@ -44,6 +44,12 @@ try {
     if (($argv[1] ?? '') === '--inventory' || ($argv[1] ?? '') === '--count-reviews') {
         throw new Failure('invalid-arguments');
     }
+    if (($argv[1] ?? '') === '--analyze-blacklist') {
+        require_once __DIR__ . '/benchmark/BlacklistAnalysis.php';
+        Roundup\Benchmark\BlacklistAnalysis::run(array_slice($argv, 2));
+        echo "Development analysis complete. Manual review required.\n";
+        exit(0);
+    }
     $brands = ($argv[1] ?? '') === '--compare-brands';
     $targeted = ($argv[1] ?? '') === '--compare-targeted';
     $compare = $targeted || ($argv[1] ?? '') === '--compare-review';
