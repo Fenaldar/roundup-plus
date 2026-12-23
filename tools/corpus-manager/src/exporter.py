@@ -67,6 +67,7 @@ def export(store, dataset, selection="both", zipped=True, limit=500, mib=128, pr
     require(dataset in ("development","validation") and selection in ("both","legitimate","spam"))
     require(1 <= limit <= 2000 and 1 <= mib <= ARCHIVE//MIB)
     manifest = {}
+    origins = {}
     db = store.db
     with db, output(store, dataset) as (temp, final):
         db.execute("BEGIN IMMEDIATE")
@@ -75,14 +76,14 @@ def export(store, dataset, selection="both", zipped=True, limit=500, mib=128, pr
         for label in ("spam", "legitimate"):
             if selection not in ("both", label):
                 continue
-            rows = db.execute("""SELECT sha,raw FROM mail JOIN originals USING(sha)
+            rows = db.execute("""SELECT sha,raw,origin FROM mail JOIN originals USING(sha)
                 WHERE dataset=? AND state='confirmed' AND valid=1 AND conflict=0 AND
                 (label=? OR (?='spam' AND label='phishing')) ORDER BY sha""", (dataset,label,label))
             folder = root/label
             total = number = members = size = 0
             archive = None
             try:
-                for index,(sha,raw) in enumerate(rows,1):
+                for index,(sha,raw,origin) in enumerate(rows,1):
                     progress(len(manifest)+1)
                     total += len(raw)
                     require(index <= 2000 and total <= TOTAL, "PHP-Grenze je Klasse überschritten")
@@ -108,13 +109,14 @@ def export(store, dataset, selection="both", zipped=True, limit=500, mib=128, pr
                         with (folder/name).open("xb") as f:
                             f.write(raw)
                     manifest[sha] = label
+                    origins[sha] = origin
             finally:
                 if archive:
                     archive.close()
         require(manifest, "Keine bestätigten, konfliktfreien und lesbaren Nachrichten")
         progress(len(manifest))
         (root/"manual.labels").write_bytes("".join(f"{h} {l}\n" for h,l in manifest.items()).encode())
-        data = json.dumps(dict(dataset=dataset, created=now(), labels=manifest), indent=2)
+        data = json.dumps(dict(dataset=dataset, created=now(), labels=manifest, origins=origins), indent=2)
         (root/"manifest.json").write_text(data, encoding="utf8")
         (temp/"export-summary.md").write_text(f"# {SETS[dataset]}\n\n{len(manifest)} geprüfte Nachrichten\n", encoding="utf8")
         if os.name!="nt":

@@ -1,6 +1,6 @@
 # Corpus Manager · Bedienungsanleitung
 
-**Version 2.4.6f** · [Sicher aktualisieren](corpus-manager-update.md) · [Aufbereitung Schritt für Schritt](corpus-manager-automation.md)
+**Version 2.4.6g** · [Sicher aktualisieren](corpus-manager-update.md) · [Aufbereitung Schritt für Schritt](corpus-manager-automation.md)
 
 Für umfangreiche Importe **Aufbereitung** öffnen und erst Bestände trennen. D und V setzen die Bindung dauerhaft für die Lernberechtigung. Neue Validierungsfälle ausschließlich unter **Aufbereitung → Validierung → Einzeln prüfen** bestätigen. Die folgenden Klassentasten dienen der herkömmlichen Sichtung außerhalb der offenen Validierung.
 
@@ -23,6 +23,12 @@ Eine zweite identische Datei erhöht nur die Zahl der Quellen. Die Ansicht zeigt
 
 ## Sichtung
 
+## Gruppen zuerst bearbeiten
+
+**Aufbereitung** öffnen und neu importierte Eingänge vorab dem richtigen Bestand zuweisen. Für Entwicklung unter **Gruppen gemeinsam prüfen** mit **Nächste Gruppe prüfen** beginnen. Anschließend Auffälligkeiten und Einzelfälle sichten. Die Expertenansicht enthält die bisherigen Warteschlangen, auch die unabhängige Validierung. Die [Anleitung zum Assistenten](corpus-manager-automation.md) erklärt Freigabe, Rücknahme und Statistik.
+
+## Nachrichten
+
 **Nachrichten** öffnet drei Bereiche. Links Dreiecke für Teilbestände, Klassen, Prüfstatus, Kategorien, Postfächer, Gruppen und Importe aufklappen. In der Mitte über die Spaltenköpfe sortieren und unten quer scrollen. Die Suche prüft Betreff, Absender, Domain, Kategorie, Tags, Zeitraum, Ordner und Gruppentext. Mit Enter starten. **Alle** löscht Suche und Filter. Rechts steht für die erste ausgewählte Nachricht eine passive Vorschau. Die weiteren Kopfzeilen, Links, Anhangsnamen und ungeprüften Authentifizierungshinweise stehen im selben Scrollbereich. Die Auswahl von Text und Strg+C ermöglichen bewusstes Kopieren. Niemals unbekannte Ziele aufrufen.
 
 | Taste in der Tabelle | Wirkung |
@@ -34,7 +40,7 @@ Eine zweite identische Datei erhöht nur die Zahl der Quellen. Die Ansicht zeigt
 
 **Bearbeiten** oder Doppelklick öffnet das Formular. Eine Klasse allein ändert den Bestand nicht. Für die spätere Neubewertung den Prüfstatus auf Erneut prüfen setzen. Ausgeschlossen behält die Zuordnung, sperrt aber den Export. Bei einer Einzelmail, die bereits bestätigt ist, eine Änderung der Klasse und den gewünschten Prüfstatus gemeinsam kontrollieren. Für eine neue Kategorie das unterste Feld nutzen. Tags durch Komma trennen.
 
-Mit Strg oder Umschalt mehrere Zeilen auswählen. Nur tatsächlich zu ändernde Felder ausfüllen. Vor Sammeländerungen Anzahl und Werte prüfen. **Rückgängig** stellt bis zu 30 Bearbeitungsschritte der Sitzung wieder her. Ein Import oder das Einfrieren leert den Stapel. Gesperrte Korrekturen können nur mit erneutem dokumentiertem Eingriff geändert werden. Der Schalter rechts unten steuert das Weiterblättern nach der Klassifizierung.
+Mit Strg oder Umschalt mehrere Zeilen für Metadaten auswählen. Klassen und Bestätigungen für mehrere Nachrichten nur noch über die Gruppenprüfung vergeben. Nur tatsächlich zu ändernde Felder ausfüllen. Vor Sammeländerungen Anzahl und Werte prüfen. **Rückgängig** stellt bis zu 30 Bearbeitungsschritte der Sitzung wieder her. Ein Import oder das Einfrieren leert den Stapel. Gesperrte Korrekturen können nur mit erneutem dokumentiertem Eingriff geändert werden. Der Schalter rechts unten steuert das Weiterblättern nach der Klassifizierung.
 
 ## Unabhängigkeit
 

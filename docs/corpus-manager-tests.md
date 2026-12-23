@@ -39,3 +39,13 @@ Der Aufruf zur Testsuche oben umfasst nun 19 Tests. Unter Windows laufen 18 eins
 test_preparation.py prüft Vorschläge, acht Nachrichtentypen, gefälschte Absender, geänderte Links, unbekannte Kontakte, auffällige Zahlungsnachrichten, Abweichungen, Konflikte, Stichproben, Anpassungen der Vorlagen, Rücknahme, Regelsteuerung, Wiederaufnahme, Versionswechsel mit simuliertem Fehler, Sicherung und Wiederherstellung, gesperrte Validierung und reproduzierbare Zuteilung. Die alte Größenprüfung bestätigt Validierung jetzt einzeln. Im erneuten Lauf wurden sämtliche 3.763 Nachrichten aus neun ZIPs geprüft.
 
 Der zusätzliche Windows-Versuch ist mit py -3.13 -B tools/corpus-manager/tests/trial.py startbar. Die [Ergebnisse und Aussagegrenzen](phase-2.4.6f.md) sind getrennt von den Messwerten der Vorgängerversion zu lesen.
+
+## 2.4.6g · Praxisvergleich
+
+Im Werkzeugordner mit Python 3.13 jeweils python -B voranstellen. Die Tests erzeugen temporäre EML und SQLite-Datenbanken außerhalb des Checkouts.
+
+- -m unittest discover -s tests -v prüft zusätzlich Schema-2-Cache, Sicherung, Wiederherstellung, Domains, Sammelaktionen, Stichproben, GUI, Bytegleichheit und Lernschutz. PHP_E2E=1 in der Linux-CI aktiviert den PHP-Test einschließlich des neuen Exports.
+- tests/practice.py erzeugt 197 Fälle. Für die Basis aus git archive e98f068:tools/corpus-manager in einem separaten Ordner entpacken und nur practice.py und checkset.py in dessen tests kopieren. Beide Skripte laden die jeweilige lokale src-Version. Die Sollentscheidungen bleiben getrennt von der Analyse.
+- tests/checkset.py bildet die separate Schlussprüfung mit 71 neuen Fällen. Nicht für Anpassungen nutzen.
+- tests/desktop_trial.py bedient auf Windows die Tk-Schaltflächen der Gruppen anhand synthetischer Entscheidungen. Dialogantworten sind simuliert. tests/trial.py prüft 3.763 und 10.000 Fälle, tests/scale.py kontrolliert den separaten Bytevergleich.
+- [Messwerte und Grenzen](phase-2.4.6g.md)

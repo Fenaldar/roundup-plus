@@ -223,3 +223,7 @@ hashes, manifests and reports outside the checkout and web root.
 ## Herkunft ab Corpus Manager 2.4.6f
 
 Vorab die Bestände [gruppenerhaltend trennen](corpus-manager-automation.md). Entwicklungsdaten, einzelne Sichtungen und Sammelprüfungen im privaten Prüfbericht unterscheiden. Für die Validierung nur getrennt und unabhängig bestätigte Nachrichten verwenden. Die Trennung gilt pro Arbeitsdatenbank. Vor dem Zusammenführen externer Exporte SHA-256 und Kampagnen prüfen. Weder Vorschlagsregeln noch Vertrauensstufen werden als Benchmarklabels exportiert. Es gelten weiterhin die PHP-Grenzen je Klasse.
+
+## Herkunft ab Corpus Manager 2.4.6g
+
+Im privaten manifest.json ordnet origins jedem SHA-256 die aktuelle Entscheidungsherkunft zu. Einzelprüfung, Repräsentativ geprüft und Gruppenprüfung · übernommen getrennt auswerten. Ältere Sammelbestätigungen getrennt führen. Manuell aus Altdaten anhand der Historie bewerten. Die PHP-Schnittstelle manual.labels bleibt unverändert. Gruppenmitglieder sind keine unabhängigen Belege für die Qualität des Filters. Für den abschließenden Holdout ausschließlich unabhängig einzeln geprüfte Validierung heranziehen. Keine Produktionsentscheidung als Referenz, keine nachträgliche Umwidmung bereits zur Entwicklung verwendeter Daten.

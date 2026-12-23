@@ -6,15 +6,15 @@ from urllib.parse import urlsplit
 from email.utils import parseaddr
 
 WORDS = {
-    "Rechnung": "rechnung|invoice|rechnungsnummer|zugferd|rechnungsbetrag",
+    "Rechnung": "rechnung|rechnungsbeleg|abrechnungsbeleg|xrechnung|e-rechnung|zugferd-rechnung|factuur|facture|invoice|rechnungsnummer|zugferd|rechnungsbetrag",
     "Gutschrift": "gutschrift|credit note",
     "Mahnung": "mahnung|zahlungserinnerung",
     "Zahlungsaufforderung": "zahlungsaufforderung",
     "Zahlungsdienstleister": "zahlungsbeleg|zahlungsbestätigung|payment receipt",
     "Zahlungsbestätigung": "zahlung erhalten|zahlung eingegangen",
     "Angebot": "angebot|quotation",
-    "Bestellung": "bestellung|bestellbestätigung|order confirmation|bestellnummer",
-    "Lieferung": "lieferung|versandbestätigung|trackingnummer|sendungsverfolgung|shipment",
+    "Bestellung": "bestellung|auftragsbestätigung|bestellbestätigung|order confirmation|bestellnummer",
+    "Lieferung": "lieferung|lieferschein|versandbestätigung|trackingnummer|sendungsverfolgung|shipment",
     "Kundenanfrage": "kundenanfrage|anfrage|support request",
     "Geschäftspartner": "geschäftspartner|kooperation",
     "Lieferant": "lieferant|lieferanteninformation",
@@ -46,6 +46,14 @@ def normalize(text):
     return re.sub(r"\d+(?:[.,/-]\d+)*", "#", text)
 
 
+def variable(value):
+    value = " ".join(value.casefold().split())
+    value = re.sub(r"\b\d{1,2}:\d\d(?::\d\d)?\b", "#", value)
+    value = re.sub(r"\b\d+(?:[.,/-]\d+)+\b", "#", value)
+    value = re.sub(r"\b[a-z]{1,5}[.-]?\d{3,}\b", "#", value)
+    return normalize(value)
+
+
 def features(msg, header, body, links, files, kinds, domain, complete):
     subject = header("Subject")
     head, text = subject.casefold(), body[:8192].casefold()
@@ -54,6 +62,15 @@ def features(msg, header, body, links, files, kinds, domain, complete):
         score = 3*bool(term.search(head))+min(2,len(term.findall(text)))
         if score:
             scores[cat] = score
+    names = " ".join(f.split(" · ")[0].casefold() for f in files)
+    sender = parseaddr(header("From"))[1].casefold()
+    if TERMS["Rechnung"].search(names.replace("_"," ")):
+        scores["Rechnung"] = scores.get("Rechnung",0)+1
+    if (re.search(r"\b(?:beleg|dokument im anhang)\b",head+" "+text)
+            and (re.search(r"\bre[-.]?\d{3,}\b",head+" "+names) or
+                 ("kundennummer" in head+text and
+                  (".pdf" in names or sender.startswith(("rechnung@","billing@")))))):
+        scores["Rechnung"] = scores.get("Rechnung",0)+2
     top = max(scores.values(),default=0)
     cats = [k for k,v in scores.items() if v==top]
     category = cats[0] if len(cats)==1 else "Sonstiges"
@@ -87,9 +104,23 @@ def features(msg, header, body, links, files, kinds, domain, complete):
         risk.append("Bankverbindung einzeln prüfen")
     if any(re.search(r"\.(exe|js|cmd|bat|scr|zip|html?|docm|xlsm|lnk|iso|vbs|ps1)\b",f,re.I) for f in files):
         risk.append("Auffälliger Anhang")
+    content = head+" "+body.casefold()
+    if re.search(r"(?:neu\w*|geändert\w*|ander\w*|wechsel\w*|änderung).{0,35}(?:iban|bank|konto|zahlung|überweis)|(?:iban|bankverbindung|konto|zahlung\w*).{0,35}(?:geändert|wechsel|neu\b)|(?:new|changed) (?:payment|bank)|kontosperrung|ab sofort überweisen",content,re.S):
+        risk.append("Zahlung oder Konto prüfen")
+    if header("Reply-To") and parseaddr(header("Reply-To"))[1].lower()!=sender:
+        risk.append("Abweichende Antwortadresse")
+    if any(not re.search(r"\.(?:pdf · application/pdf|xml · (?:text|application)/xml|(?:jpg|jpeg|png) · image/(?:jpeg|png))$",f,re.I) for f in files):
+        risk.append("Unübliche Anhangsmetadaten")
+    if any(getattr(h,"defects",()) for field in ("From","Reply-To","Date","Message-ID")
+           for h in msg.get_all(field,[])):
+        risk.append("Fehlerhafte Kopfzeile")
     topic = re.sub(r"^(?:(?:re|aw|fwd|wg):\s*)+", "", normalize(subject))
     template = normalize(body)
-    return dict(topic=topic[:250], body=fingerprint(template), enough=len(template)>=30,
+    # Keep the original exact rule key for existing local rule exclusions.
+    words = sorted(set(re.findall(r"[^\W\d_]{3,}",template)))[:96]
+    return dict(schema="g", words=words, review_topic=variable(subject),
+                layout=fingerprint(kinds,[variable(f) for f in files]),
+                topic=topic[:250], body=fingerprint(template), enough=len(template)>=30,
                 structure=fingerprint(kinds,[normalize(f) for f in files]),
                 links=fingerprint(sorted(hosts)), category=category, risk=list(dict.fromkeys(risk)),
                 keyword="phishing" if "Phishing" in scores else "spam" if "Unerwünschte Werbung" in scores else "")

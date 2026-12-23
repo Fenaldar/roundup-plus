@@ -2,9 +2,11 @@
 
 Lokales Werkzeug für Windows 11 x64. Es bereitet private Benchmarks vor und gehört nicht zur produktiven PHP-Installation.
 
-## 2.4.6f · Aufbereitung
+## 2.4.6g · Aufbereitung
 
 Vor dem Öffnen vorhandener Daten die [Aktualisierungsanleitung](../../docs/corpus-manager-update.md) lesen. Für große Importe [Aufbereitung](../../docs/corpus-manager-automation.md) verwenden. Im ZIP liegen beide Anleitungen unter docs.
+
+Unter **Aufbereitung → Nächste Gruppe prüfen** die vorgeschlagenen Beispiele einzeln beurteilen und anschließend bewusst gesammelt bestätigen. Der Assistent gilt nur für Entwicklung. Die [Anleitung](../../docs/corpus-manager-automation.md) beschreibt den Prüfplan.
 
 ## Start in drei Schritten
 
@@ -16,10 +18,11 @@ Vor dem Öffnen vorhandener Daten die [Aktualisierungsanleitung](../../docs/corp
 
 Das Paket lässt sich mit vorhandener Python-Laufzeit verschieben. Es enthält keine EXE und keine eingebettete Laufzeit. Den Programmordner und den privaten Datenordner getrennt halten.
 
-Im Repository stehen [Handbuch](../../docs/corpus-manager.md), [Sicherheitsgrenzen](../../docs/corpus-manager-safety.md), [Tests](../../docs/corpus-manager-tests.md) und [Phasenbericht](../../docs/phase-2.4.6f.md). Im entpackten Paket dieselben Dateien im Unterordner docs öffnen.
+Im Repository stehen [Handbuch](../../docs/corpus-manager.md), [Sicherheitsgrenzen](../../docs/corpus-manager-safety.md), [Tests](../../docs/corpus-manager-tests.md) und [Phasenbericht](../../docs/phase-2.4.6g.md). Im entpackten Paket dieselben Dateien im Unterordner docs öffnen.
 
 ## Komponenten und Lizenzen
 
+- src/public_suffix_list.dat von publicsuffix.org, Version 2026-12-22, unveränderte Textliste unter MPL 2.0. Lizenzhinweis und Bezug im Dateikopf. Die Anwendung fragt keine Domains ab.
 - Eigener Quellcode unter Apache-2.0 wie das Repository, siehe LICENSE.
 - CPython und Standardbibliothek unter PSF-Lizenz, darunter email, html.parser, hashlib, zipfile, multiprocessing, tkinter und sqlite3. Die getestete Windows-Installation nutzt Tcl/Tk 8.6 (Tcl/Tk-Lizenz, BSD-artig) und SQLite 3.45.3 (Public Domain). Diese Komponenten werden nicht mitgeliefert.
 - Nur zur Aufnahme der synthetischen Fenster wurde lokal Pillow 11.1.0 (HPND) mit Windows PrintWindow verwendet. Kein Import in Anwendung oder Tests.

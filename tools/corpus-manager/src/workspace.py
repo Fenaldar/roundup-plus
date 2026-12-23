@@ -7,7 +7,7 @@ from collections import Counter
 from dialogs import form, code, job, button, NAVY, TEAL
 from store import CLASSES, STATES, SETS, BOXES
 from dataset_split import plan, MODES
-from preparation import QUEUE, SAMPLE, metrics, confirm, grouped, control, partition, sample
+from preparation import QUEUE, SAMPLE, metrics, grouped, control, partition, sample
 
 ALL = "Alle"
 LABELS = {k:v for k,v in CLASSES.items() if k!="unclassified"}
@@ -17,7 +17,11 @@ def summarize(values):
     return " · ".join(f"{n} × {k}" for k,n in Counter(values).items())
 
 
-class Workspace:
+from assistant_ui import Guided
+from review import READY, JOINT
+
+
+class Workspace(Guided):
     def __init__(self,app):
         from app import table,actions
         self.app,self.s = app,app.s
@@ -33,6 +37,7 @@ class Workspace:
         self.overrides = {}
         self.banner = tk.Label(w,bg=NAVY,fg="white",font=("Segoe UI",11,"bold"),justify="left",padx=14,pady=12,anchor="w")
         self.banner.pack(fill="x")
+        self.toolbar()
         bar = actions(w,[("Analysieren / fortsetzen",self.run),("Bestände aufteilen",self.split),
                          ("Filter …",self.filter),("Alle anzeigen",self.reset),("Stichprobe",self.draw_sample),
                          ("Vorschlagsregeln",self.rules),("Rückgängig",self.undo)])
@@ -45,17 +50,17 @@ class Workspace:
         self.queue.pack(side="left")
         self.queue.bind("<<ComboboxSelected>>",lambda e:self.draw())
         button(line,"Plausible auswählen",self.plausible)
-        button(line,"Gruppen bestätigen …",self.accept,"Accent.TButton")
+        self.expert = line
         self.note = ttk.Label(line,foreground=TEAL)
         self.note.pack(side="left",padx=8)
-        panes = ttk.Panedwindow(w,orient="vertical")
+        panes = self.panes = ttk.Panedwindow(w,orient="vertical")
         panes.pack(fill="both",expand=True,padx=10,pady=6)
         top = ttk.Frame(panes)
         bottom = ttk.Panedwindow(panes,orient="horizontal")
         panes.add(top,weight=2)
         panes.add(bottom,weight=3)
-        self.groups = table(top,dict(area=("Prüfung",160),n=("Anzahl",66),sender=("Absender",175),
-            topic=("Muster",176),label=("Vorschlag",100),cat=("Kategorie",148),level=("Vertrauen",112),
+        self.groups = table(top,dict(area=("Prüfung",236),n=("Anzahl",66),sender=("Absender",175),
+            topic=("Muster",176),label=("Vorschlag",100),cat=("Kategorie",148),level=("Klasse · Vertrauen / Ähnlichkeit",250),
             refs=("Belege",65),diff=("Auffällig",74),conf=("Konflikte",78),gid=("Gruppe",100),
             date=("Zeitraum",200),reason=("Begründung",600)))
         self.groups.bind("<<TreeviewSelect>>",self.open_group)
@@ -87,6 +92,13 @@ class Workspace:
         job(self.w,"Lokale Analyse",self.s.analyze,lambda _:self.ready())
 
     def ready(self):
+        self.batches = self.s.db.execute("SELECT COUNT(*) FROM history WHERE reason='Prüfgruppen bestätigt'").fetchone()[0]
+        previous = grouped(self.rows)
+        current = grouped(self.s.analysis)
+        def signature(group):
+            return [(r["sha"],r["proposal"],r["suggested"],r["joint"]) for r in group]
+        self.staged = {k:v for k,v in self.staged.items() if k in current and
+                       signature(previous[k])==signature(current[k]) and set(v)==set(current[k][0]["sample_ids"])}
         self.rows = self.s.analysis
         self.index = {r["sha"]:r for r in self.rows}
         self.overrides.clear()
@@ -102,7 +114,7 @@ class Workspace:
     def filter(self):
         fields = [("Postfach",ALL,[ALL,*BOXES]),("Kategorie",ALL,[ALL,*self.app.categories]),
                   ("Klasse",ALL,[ALL,*CLASSES.values()]),("Status",ALL,[ALL,*STATES.values()]),
-                  ("Gruppierung",self.lens,["Vorlagen","Adresse","Domain","Betreff","Unterhaltung","Text","MIME und Anhänge","Linkdomains"]),
+                  ("Gruppierung",self.lens,["Vorlagen","Adresse","Domain","Betreff","Unterhaltung","Kampagne","Text","MIME und Anhänge","Linkdomains"]),
                   ("Gruppe beginnt mit","",None),("Von · JJJJ-MM-TT","",None),("Bis · JJJJ-MM-TT","",None)]
         opts = form(self.w,"Prüfung eingrenzen",fields)
         if opts:
@@ -111,6 +123,11 @@ class Workspace:
             self.draw()
 
     def matches(self,r,queue):
+        area = self.area.get()
+        if area not in ("Arbeitsliste","Expertenansicht"):
+            actual = READY if r["gid"] in self.staged else JOINT if r["joint"] else r["area"]
+            if area!=actual or r["dataset"]!="development":
+                return False
         if self.subset is not None and r["sha"] not in self.subset:
             return False
         if queue!=ALL and QUEUE[r["queue"]]!=queue:
@@ -127,20 +144,31 @@ class Workspace:
         self.groups.delete(*self.groups.get_children())
         self.members.delete(*self.members.get_children())
         self.show()
+        if self.area.get()=="Expertenansicht":
+            self.expert.pack(fill="x",before=self.panes)
+        else:
+            self.expert.pack_forget()
+        self.save.config(text=f"Geprüfte bestätigen ({len(self.staged)})")
         queue = self.queue.get()
         self.data = grouped(r for r in self.rows if "gid" in r and self.matches(r,queue))
         if self.lens!="Vorlagen":
             from patterns import fingerprint
             field = {"Adresse":"address","Domain":"domain","Betreff":"topic","Unterhaltung":"thread",
-                     "Text":"similar","MIME und Anhänge":"structure","Linkdomains":"hosts"}[self.lens]
+                     "Kampagne":"campaign","Text":"similar","MIME und Anhänge":"structure","Linkdomains":"hosts"}[self.lens]
             combined = {}
             for group in self.data.values():
                 for r in group:
                     key = fingerprint(r["dataset"],r[field] or r["sha"])
                     combined.setdefault(key,[]).append(r)
             self.data = combined
-        self.banner.config(text="Automatische Aufbereitung\n"+"   ·   ".join(
-            f"{v} {k}" for k,v in metrics(self.rows).items()))
+        stats = metrics(self.rows)
+        seen = sum(map(len,self.staged.values()))
+        planned = stats["Einzelprüfungen"]-seen
+        self.banner.config(text=(
+            f'Entwicklung   ·   {stats["offen (Entwicklung)"]} offen   ·   {stats["Prüfgruppen"]-len(self.staged)} offene Prüfgruppen   ·   '
+            f'{planned} geplante Einzelprüfungen   ·   {stats["Auffälligkeiten"]} Auffälligkeiten\n'
+            f'{stats["geplant gespart"]} durch Gruppenprüfung abdeckbar   ·   {seen} vorgemerkt gesichtet   ·   '
+            f'{stats["einzeln bestätigt"]} individuell bestätigt   ·   {stats["nur gesammelt"]} nur gesammelt   ·   {self.batches} Sammelaktionen inkl. Rücknahmen'))
         self.note.config(text=f"{len(self.data)} Zeilen"+(" · gefiltert" if self.filters else "")+
                          (" · Stichprobe, keine Garantie" if self.subset is not None else ""))
         for gid,g in sorted(self.data.items(),key=lambda x:(x[1][0]["queue"],-len(x[1]))):
@@ -155,10 +183,16 @@ class Workspace:
                 continue
             if r["state"]=="confirmed":
                 label,cat = r["label"],r["category"]
-            self.groups.insert("","end",gid,values=(QUEUE[r["queue"]],len(g),r["address"],r["topic"] or r["subject"],
-                CLASSES[label] if not r["reserved"] else "–",cat,r["confidence"],r["refs"],
+            if gid in self.staged:
+                label,cat = next(iter(self.staged[gid].values()))
+            self.groups.insert("","end",gid,values=(("Bereit zur Sammelbestätigung" if gid in self.staged else
+                r["status"] if r["dataset"]=="development" and self.area.get()!="Expertenansicht" else QUEUE[r["queue"]]),
+                len(g),r["domain"] if len({x["address"] for x in g})>1 else r["address"],r["topic"] or r["subject"],
+                CLASSES[label] if not r["reserved"] else "–",cat,r["confidence"]+" / "+r["similarity"],r.get("support",r["refs"]),
                 sum(bool(x["warnings"]) for x in g),sum(x["contradiction"] for x in g),gid[:10],
                 r["date"][:10]+" – "+g[-1]["date"][:10],r["reason"]))
+        if self.rows and not stats["offen (Entwicklung)"]:
+            self.banner.config(text=self.banner.cget("text")+f'\nAbgeschlossen · {stats["nur gesammelt"]} Einzelprüfungen durch Gruppenprüfung eingespart')
         if self.data:
             self.groups.selection_set(self.groups.get_children()[0])
 
@@ -183,7 +217,7 @@ class Workspace:
                          f'   |   {r["gid"][:10]}\n'+title)
             if r["state"]=="confirmed":
                 title = r["origin"]+" · "+CLASSES[r["label"]]+" · "+r["category"]+"\n"+title
-            self.text.insert("end",title+"\n\n"+self.s.detail(ids[0]))
+            self.text.insert("end",("Einzelprüfungen · Stichprobe ohne Garantie\n" if r.get("joint") else "")+title+"\n\n"+self.s.detail(ids[0]))
         self.text.config(state="disabled")
 
     def current(self):
@@ -196,37 +230,11 @@ class Workspace:
         if self.subset is not None or self.filters or self.lens!="Vorlagen":
             if not messagebox.askyesno("Gesamter Bestand","Filter und Stichprobe aufheben und alle plausiblen Gruppen auswählen?",parent=self.w):
                 return
+        self.area.set("Expertenansicht")
         self.reset()
         self.queue.set(QUEUE[0])
         self.draw()
         self.groups.selection_set(self.groups.get_children())
-
-    def accept(self):
-        if not self.current():
-            return
-        ids = self.groups.selection()
-        batch = {}
-        skipped = count = 0
-        for gid in ids:
-            g = self.data[gid]
-            if self.lens!="Vorlagen" or self.filters or g[0]["queue"]!=0 or gid in self.overrides or len(g)<2 or self.subset is not None:
-                skipped += len(g)
-                continue
-            count += 1
-            for r in g:
-                batch[r["sha"]] = dict(label=r["proposal"],category=r["suggested"],state="confirmed")
-        if not batch:
-            messagebox.showinfo("Sammelbestätigung","Vollständige plausible Gruppen ohne Änderung wählen.",parent=self.w)
-            return
-        summary = (f"{count} Gruppen · {len(batch)} Nachrichten → Entwicklung\n"+
-                   summarize(CLASSES[p["label"]] for p in batch.values())+"\n"+
-                   summarize(p["category"] for p in batch.values())+
-                   f"\nAus Auswahl übersprungen (inkl. Konflikte) · {skipped}\n"
-                   f"Sonstige offene Konflikte im Bestand · {metrics(self.rows)['offene Konflikte']}\n"
-                   "Als Sammelprüfung dokumentieren? Keine Einzelprüfung.")
-        if messagebox.askyesno("Sammelbestätigung",summary,parent=self.w):
-            confirm(self.s,self.rows,batch)
-            self.run()
 
     def review(self):
         ids = self.members.selection()
@@ -261,6 +269,7 @@ class Workspace:
         opts = form(self.w,"Bis zur Neuanalyse · nur zur Einzelprüfung",[
             ("Klasse","Unklar",LABELS.values()),("Kategorie","Sonstiges",self.app.categories)])
         if opts:
+            self.staged.pop(ids[0],None)
             self.overrides[ids[0]] = (code(CLASSES,opts["Klasse"]),opts["Kategorie"])
             self.draw()
             self.groups.selection_set(ids)

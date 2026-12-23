@@ -1,4 +1,4 @@
-# Automatische Aufbereitung · 2.4.6f
+# Automatische Aufbereitung · 2.4.6g
 
 ## Erste Arbeitsrunde
 
@@ -6,10 +6,19 @@
 2. **Aufbereitung** öffnen. Bei deaktivierter Importanalyse startet die Auswertung hier. Abbruch während des Imports verwirft dessen Transaktion. Nach abgeschlossenem Import bleiben die Nachrichten erhalten. **Analysieren / fortsetzen** ergänzt fehlende Merkmale in Blöcken zu 32 und berechnet die Vorschläge neu. Beim Schließen der Anwendung verfallen die Vorschläge.
 3. **Bestände aufteilen**, bevor Referenzen herangezogen werden. Im Eingang gibt es nur neutrale Gruppierung und Themenhinweise. Keine produktiven Filter laden. Erst in Entwicklung werden bestätigte Beispiele verglichen.
 4. Eine Zeile oben auswählen. Unten links stehen Mitglieder nach Datum, rechts die Begründung und passive Vorschau. Die Spalten lassen sich mit der horizontalen Leiste erreichen. Auf die vollständige Adresse, abweichende Linkziele, Kontodaten und Anhangsnamen achten. Mehrere frühe, mittlere und späte Exemplare öffnen. Auch auf Unterschiede zwischen zusammengehörigen Gruppen achten.
-5. Sind noch keine Belege vorhanden, unter **Unklar** mehrere typische Entwicklungsfälle derselben Vorlage über **Einzeln prüfen** mit Klasse und Kategorie bestätigen. Bei Unsicherheit „Unklar“ wählen. Vorläufige Klassen allein zählen nicht. Neue Einzelentscheidungen lösen eine Neuberechnung aus.
-6. Über **Stichprobe** weitere Fälle prüfen. **Alle anzeigen** hebt die Auswahl auf. **Plausible auswählen** markiert alle passenden Gruppen des Bestands. Alternativ in der Warteschlange „Plausible Gruppen“ einzelne Zeilen mit Strg oder Umschalt markieren. **Gruppen bestätigen …** zeigt Umfang und Verteilung. Erst nach Zustimmung werden die vorgeschlagenen Klassen und Kategorien geschrieben.
-7. **Rückgängig** nimmt die letzte fachliche Änderung der Sitzung zurück. Bis zu 30 Schritte bleiben verfügbar, bis Import oder Einfrieren die Liste leert. Unter **Export → Prüfungen** ist der dauerhafte Änderungsverlauf abrufbar. Die Herkunft „Sammelbestätigung“ belegt keine Einzelprüfung.
-8. Konflikte, Abweichungen und technische Ausfälle separat bearbeiten. Einzelne fehlerhafte Nachrichten können unter Nachrichten → Bearbeiten ausgeschlossen werden. Ein nicht lesbares Original bleibt vom Benchmark ausgeschlossen. Vor Export die Übersicht und Überschneidungen prüfen.
+5. **Gruppen gemeinsam prüfen** wählen. Über **Nächste Gruppe prüfen** die älteste, neueste und weitere ausgewählte Nachrichten nacheinander lesen. Auch ohne Referenz ist das möglich. Im Beispiel stammen 15 Rechnungsbelege von zwei Mitarbeitern.
+
+![Synthetische Arbeitsliste](gruppen-246g.png)
+
+6. Die Kategorie bei Bedarf pro Beispiel korrigieren. Jeweils Legitim, Spam, Phishing oder Unklar wählen, dann **Nächste / Abschließen**. Ein Widerspruch oder Unklar sperrt die Vorlagen zur Nachprüfung. **Aus Gruppe entfernen** trennt den aktuellen Fall. **Abweichung melden** sperrt die betroffenen Muster. **Zurückstellen** verschiebt die Gruppe bis zum Fortsetzen. Bei Fehlern vor der Bestätigung neu analysieren und gegebenenfalls einzeln korrigieren.
+
+![Prüfung einer synthetischen Rechnung](assistent-246g.png)
+
+7. In der Zusammenfassung die einheitliche Klasse, Kategorie und den Entwicklungsbestand kontrollieren. Ja merkt die Gruppe vor, Nein führt zur Auswahl zum Aufteilen, Abbrechen stellt zurück. **Weiter** startet automatisch die nächste sichtbare Gruppe. Vormerkungen sind flüchtig. Bei veränderter Gruppenzusammensetzung oder Stichprobe erneut sichten. Vor dem Schließen bestätigen.
+8. **Geprüfte bestätigen** fasst die vorgemerkten Gruppen zusammen. Für eine Teilmenge zuerst **Bereit zur Bestätigung** wählen, dann die gewünschten Gruppen mit Strg markieren. Die gemeinsame Klasse ergibt sich aus den Einzelentscheidungen. Unterschiedliche Klassen sind in der Verteilung separat sichtbar. Jede Gruppe behält ihre Kategorie und jedes Mitglied sein Postfach. Erst das abschließende Ja schreibt die Entscheidungen.
+
+9. **Rückgängig** nimmt die letzte fachliche Änderung der Sitzung zurück. Bis zu 30 Schritte bleiben verfügbar, bis Import oder Einfrieren die Liste leert. Unter **Export → Prüfungen** ist der dauerhafte Änderungsverlauf abrufbar. Die Herkunft „Sammelbestätigung“ belegt keine Einzelprüfung.
+10. Konflikte, Abweichungen und technische Ausfälle separat bearbeiten. Einzelne fehlerhafte Nachrichten können unter Nachrichten → Bearbeiten ausgeschlossen werden. Ein nicht lesbares Original bleibt vom Benchmark ausgeschlossen. Vor Export die Übersicht und Überschneidungen prüfen.
 
 ## Trennung und Ziele
 
@@ -21,7 +30,7 @@ Der Assistent zeigt vor dem Schreiben die Anzahl je Ziel. Er bearbeitet nur den 
 
 Die Zielwerte im Dashboard gelten für bestätigte legitime Fälle, anfangs je 1.000. Die Aufteilung arbeitet vor der fachlichen Bestätigung und kann diese Zielwerte daher nur vorbereiten. Unter Nachrichten → Überschneidungen verbleibende Gemeinsamkeiten prüfen. Eine geänderte Referenzkette, abweichende Schreibweisen oder andere Domains können Verbindungen verdecken. Wiederverwendete Standardsätze können unabhängige Fälle verbinden. Bereits zerrissene Gruppen werden nicht automatisch umgehängt. Solche Entwicklungsbeispiele bleiben beim erkannten Konflikt vom Lernen ausgeschlossen.
 
-**Validierung** in der Warteschlange öffnet eine eigene Sichtung ohne vorgestellte Klasse und Kategorie. Je Nachricht die Quelle kontrollieren, Klasse und Kategorie selbst wählen und fachlichen Grund eintragen. Keine Roundup-Ergebnisse oder vorausgewerteten Ordnernamen als Entscheidungsgrund nutzen. Die Anwendung ruft Roundup nicht auf. Originalinhalte oder selbst vergebene Dateinamen können Hinweise enthalten. Vorab eine fachlich neutrale Quelle wählen. Nur bestätigte Fälle getrennt exportieren. Vor dem Einfrieren sichern. Reservierte externe Bestände weiterhin außerhalb des Arbeitsordners lassen.
+**Expertenansicht → Validierung** in der Warteschlange öffnet eine eigene Sichtung ohne vorgestellte Klasse und Kategorie. Je Nachricht die Quelle kontrollieren, Klasse und Kategorie selbst wählen und fachlichen Grund eintragen. Keine Roundup-Ergebnisse oder vorausgewerteten Ordnernamen als Entscheidungsgrund nutzen. Die Anwendung ruft Roundup nicht auf. Originalinhalte oder selbst vergebene Dateinamen können Hinweise enthalten. Vorab eine fachlich neutrale Quelle wählen. Nur bestätigte Fälle getrennt exportieren. Vor dem Einfrieren sichern. Reservierte externe Bestände weiterhin außerhalb des Arbeitsordners lassen.
 
 ## Was die Vorschläge bedeuten
 
@@ -31,8 +40,8 @@ Die Vorlagenansicht vergleicht Adresse, Anzeigename, normalisierten Betreff und 
 
 | Stufe | Folgerung |
 |---|---|
-| Hoch | Mindestens drei übereinstimmende manuelle Entwicklungsbelege ohne erkannte Abweichung. Mindestens zwei passende offene Mitglieder ergeben eine plausible Gruppe. |
-| Mittel | Ein oder zwei passende Belege. Einzeln prüfen. |
+| Hoch | Mindestens drei übereinstimmende Referenztage ohne erkannte Abweichung. Mindestens zwei passende offene Mitglieder ergeben eine plausible Gruppe. |
+| Mittel | Ein oder zwei passende Referenztage unterstützen die Prüfung. |
 | Niedrig | Keine tragfähige Referenz, technische Lücke oder Warnsignal. Auch deutliche Spam- oder Phishingbegriffe bleiben Hinweise. |
 | Widersprüchlich | Abweichende Belege, Klassen oder Importkonflikt. Fachlich klären. |
 
@@ -45,3 +54,13 @@ Kein Wert ist eine Wahrscheinlichkeit. Auch eine perfekte Kopie einer Vorlage ka
 Die Stichprobe bezieht sich auf die aktuell sichtbaren Fälle außerhalb der Validierung. Einen Startwert für wiederholbare Auswahl bei gleichem Bestand eingeben oder leer lassen. Anzahl insgesamt oder je Gruppe, Kategorie bzw. Postfach wählen. „Ausreißer“ beschränkt die Auswahl auf Warnungen und Widersprüche. Fehlerfreie Stichproben beweisen keine Fehlerfreiheit.
 
 **Fehler melden** bei einem markierten Beispiel sperrt dieselbe Vorlage auch über Teilgruppen hinweg. Die Neuauswertung stuft das Vertrauen herab. Bestätigte Fälle bleiben erhalten und müssen unter „Bestätigt“ gezielt kontrolliert und gegebenenfalls korrigiert werden. Vor Export erledigen. Unter **Vorschlagsregeln** die Einzelbelege, Unterstützung der häufigsten Entscheidung, Abweichungen, Berechnungszeit in UTC und Status vergleichen. Aktivieren, deaktivieren oder löschen betrifft nur lokale Vorlagen. **Neu berechnen** respektiert Sperren. **Zurücksetzen** entfernt alle aktuellen Regeln. **Gelöschte neu ableiten** gibt gelöschte Muster wieder frei. Die bestätigten Nachrichten bleiben als Quelle erhalten. Keine Übernahme in Produktionsfilter.
+
+## Prüfplan und Aufwand
+
+**Prüfplan …** speichert sechs durch Komma getrennte Werte. Für 1, 2, 3–5, 6–15, 16–50 und 51–100 Mitglieder gelten mindestens 1, 1, 2, 3, 4 und 5 Sichtungen. Bis zur Obergrenze jeder Stufe erhöhen. Oberhalb von 100 kommt pro angefangenen weiteren 100 ein Beispiel hinzu. Die Auswahl beginnt beim ältesten Fall, danach folgen der neueste, ein häufiges Muster und weitere Varianten nach Adresse, Betreff, Aufbau, Linksignatur und Monat mit reproduzierbarer SHA-basierter Reihenfolge. In Unternehmensgruppen mindestens eine Sichtung je Adresse. Verschiedene Linkziele und MIME-Strukturen trennt häufig bereits die Vorprüfung. Die Werte sind Bedienvorschläge ohne statistische Fehlergarantie.
+
+Nur bei sicher zugeordneten Firmendomains den exakten ASCII-Domainnamen ohne @ eintragen, mehrere mit Komma trennen. Standardmäßig bleibt jede Adresse separat. Die lokale Public Suffix List berücksichtigt private Endungen, Wildcards und Ausnahmen. Auch bei gemeinsamer registrierbarer Domain bleiben unterschiedliche Subdomains getrennt. Bekannte Plattformen sind gesperrt. Die Liste der Plattformen kann nie vollständig sein. Keine Versanddienste oder öffentlichen Maildienste freigeben. Eine Freigabe ist kein Identitätsnachweis und ändert keine Klassenregel.
+
+Die Arbeitsliste zeigt alle Bestände. Die fünf Arbeitsbereiche beziehen sich auf Entwicklung. Unter Expertenansicht sind die früheren Filter einschließlich „Plausible Gruppen“ verfügbar. Die Werte in „Belege“ zählen passende Tage zur Orientierung. Für eine fachliche Empfehlung gelten strengere Kriterien. Merkmale, Referenzstand und Warnungen in der Einzelvorschau kontrollieren.
+
+Geplante Sichtungen = Stichproben plus alle übrigen offenen Einzelfälle einschließlich ausgelagerter Auffälligkeiten und zurückgestellter Fälle, abzüglich schon vorgemerkter Sichtungen. Die abdeckbare Restmenge ist eine Prognose. „Nur gesammelt“ zählt aktuell durch die neue Gruppenprüfung übernommene Fälle. Erst bei Abschluss wird die Einsparung nach diesem Verfahren ausgewiesen. Zusätzliche freiwillige Lesevorgänge oder Wiederholungen werden nicht erfasst. Die Aktionszahl zählt historische Bestätigungen auch nach Rücknahme. Bei mehreren Arbeitsrunden die Prüfhistorie exportieren und den jeweiligen Ausgangsbestand abgrenzen.

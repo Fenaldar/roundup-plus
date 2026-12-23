@@ -121,7 +121,7 @@ class Store:
         return json.loads(row[0]) if row else default
 
     def configure(self, name, value):
-        require(name in ("goals", "boxes", "controls", "automatic"))
+        require(name in ("goals", "boxes", "controls", "automatic", "companies", "sampling"))
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (name, json.dumps(value)))
 
@@ -239,7 +239,7 @@ class Store:
         require(ids and patch and set(patch) <= set(EDIT))
         self._apply(dict.fromkeys(ids, patch), reason.strip(), acknowledge)
 
-    def _apply(self, changes, reason, acknowledge, undo=False, bulk=False, expected=None):
+    def _apply(self, changes, reason, acknowledge, undo=False, bulk=False, expected=None, representatives=(), review_count=0):
         reverse = {}
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
@@ -271,8 +271,12 @@ class Store:
                     require(acknowledge or not ((old["state"]=="confirmed" and
                             (new["label"],new["state"]) != (old["label"],old["state"])) or
                             (old["conflict"] and "label" in patch)), "Änderung ausdrücklich bestätigen")
+                    if new["state"]=="confirmed" and old["state"]!="confirmed":
+                        require(len(changes)==1 or "label" in patch, "Klasse ausdrücklich wählen")
                     if "label" in patch or ("state" in patch and new["state"]!=old["state"]):
-                        new["origin"] = ("Sammelbestätigung" if bulk or len(changes)>1 else
+                        new["origin"] = ("Repräsentativ geprüft" if sha in representatives else
+                                         "Gruppenprüfung · übernommen" if representatives else
+                                         "Sammelbestätigung" if bulk or len(changes)>1 else
                                          "Unabhängige Sichtung" if new["dataset"]=="validation" else "Einzelprüfung")
                     if "label" in patch and acknowledge:
                         new["conflict"] = 0
@@ -280,6 +284,9 @@ class Store:
                 self.db.execute("UPDATE mail SET "+",".join(k+"=?" for k in new)+" WHERE sha=?",
                                 (*new.values(), sha))
                 self.audit(sha, reason or new["origin"], old, new)
+            if review_count:
+                self.audit("*","Prüfgruppen bestätigt",{},dict(groups=review_count,
+                           seen=len(representatives),inherited=len(changes)-len(representatives)))
         self.invalidate()
         if not undo:
             self.undo_stack.append(reverse)

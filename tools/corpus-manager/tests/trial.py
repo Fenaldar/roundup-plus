@@ -7,7 +7,8 @@ import time
 import zipfile
 from pathlib import Path
 from scale import memory, App, style, tk, export, Store, digest
-from preparation import confirm, grouped, metrics, sample
+from review import commit_reviews
+from preparation import grouped, metrics, sample
 
 TYPES = [
     ("Rechnung","Rechnung","Ihre Rechnung mit Rechnungsnummer {i} finden Sie im Anhang."),
@@ -122,8 +123,13 @@ def trial(path,n,capture=None):
     for g in eligible:
         (first if len(first)+len(g)+templates*3<=2000 else rest).extend(g)
     def accept(batch):
-        confirm(s,s.analysis,{r["sha"]:dict(label=r["proposal"],category=r["suggested"],state="confirmed")
-                              for r in batch})
+        votes = {}
+        for gid,g in grouped(batch).items():
+            votes[gid] = {}
+            for sha in g[0]["sample_ids"]:
+                assert s.detail(sha)
+                votes[gid][sha] = (g[0]["proposal"],g[0]["suggested"])
+        commit_reviews(s,s.analysis,votes)
     measure("confirm",lambda:accept(first))
     measure("export",lambda:export(s,"development"))
     stats.update(exported=len(first)+templates*3,batches=1+bool(rest))
