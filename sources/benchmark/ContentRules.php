@@ -61,6 +61,10 @@ final class ContentRules
         demand(strlen($raw) === filesize($path), 'rule-read');
         $rules = json_decode($raw, false, 6, JSON_THROW_ON_ERROR);
         demand(is_array($rules) && count($rules) >= 1 && count($rules) <= 64, 'rule-list');
+        // The schema contains only flat objects. json_decode alone silently drops repeated keys.
+        $tokens = preg_match_all('~"(?:[^"\\\\]++|\\\\.)*+"(\s*:)?~', $raw, $fields);
+        demand($tokens !== false && count(array_filter($fields[1])) === array_sum(array_map(
+            static fn($item)=>count((array)$item), $rules)), 'duplicate-or-nested-field');
         foreach ($rules as $r) {
             demand(is_object($r) && !array_diff(array_keys((array)$r),
                 ['id','description','reason','area','family','points','op','value','all','any','not']), 'rule-fields');

@@ -1,5 +1,14 @@
 # Roundup Plus private offline benchmark
 
+## Development-only content experiments
+
+See the [content CLI](content-analysis.md), [rule model](content-rules.md),
+[resource and privacy limits](content-safety.md), [tests](content-tests.md)
+and [ALL-INKL procedure](all-inkl-246.md). Only the explicit content modes
+retain a bounded in-memory message for MIME analysis. Use anonymous profile
+aliases. Never supply the independent validation set. The optional private
+CSV files contain rule IDs and counts for manual examination only.
+
 ## Development-only blacklist analysis
 
 Use the [separate analysis mode](blacklist-analysis.md) with an explicit

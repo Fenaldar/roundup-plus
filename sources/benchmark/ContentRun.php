@@ -32,6 +32,9 @@ final class ContentRun
 
     public static function run(array $args, bool $compare): void
     {
+        foreach (['idn_to_ascii','idn_to_utf8','iconv_mime_decode','mb_scrub','filter_var','hash_init'] as $function) {
+            demand(function_exists($function), 'missing-content-dependency');
+        }
         demand(array_shift($args) === '--development', 'explicit-development-required');
         $options = [];
         while (isset($args[0]) && str_starts_with($args[0], '--')) {

@@ -165,6 +165,8 @@ require_once __DIR__ . '/../sources/benchmark/ContentRun.php';
         ensureBenchmark(!is_file("$b/err$i/COMPLETE"),'bad private rules');
     }
     invokeBenchmark(['--compare-content','--development',$base,'C',"$b/eml","$b/implicit"],false);
+    file_put_contents("$b/rules.json",str_replace('"points":3','"points":0,"points":3',json_encode([$rule])));
+    invokeBenchmark([...$mode,'--rules',"$b/rules.json",$base,'C',"$b/eml","$b/duplicate-key"],false);
     invokeBenchmark(['--compare-content','--development','--variants','scored','--thresholds','0',$base,'C',"$b/eml","$b/zero"],false);
     invokeBenchmark(['--analyze-content','--validation',$base,'C',"$b/eml","$b/validation"],false);
     file_put_contents("$b/dev.labels",str_repeat('0',64) . " spam\n");
