@@ -1,5 +1,15 @@
 # Roundup Plus private offline benchmark
 
+## Development-only blacklist analysis
+
+Use the [separate analysis mode](blacklist-analysis.md) with an explicit
+`--development` input. Read the [safety boundaries](blacklist-safety.md)
+and [ALL-INKL instructions](all-inkl-245.md) first. Never pass the independent
+validation set. Standard analysis files use local identifiers. Only the explicit
+`--private` option adds the sensitive review mapping and experimental JSON lists.
+This mode never updates a configured list. Earlier commands retain their existing
+report formats and privacy requirements.
+
 ## Isolated brand comparisons
 
 Use [the 2.4.4c guide](phase-2.4.4c.md) for the opt-in brand experiment,
