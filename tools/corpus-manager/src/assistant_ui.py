@@ -115,7 +115,7 @@ class Guided:
             choice.set("")
             body.config(state="normal")
             body.delete("1.0","end")
-            body.insert("1.0",self.s.detail(sha))
+            body.insert("1.0",r["reason"]+"\n\n"+self.s.detail(sha))
             body.config(state="disabled")
 
         def separate(action):

@@ -1,4 +1,15 @@
-# Automatische Aufbereitung · 2.4.6g
+# Automatische Aufbereitung · 2.4.6h
+
+## Auffälligkeiten analysieren
+
+In **Aufbereitung** die Analyse beenden lassen. **Diagnose g / h** vergleicht alle offenen Entwicklungsnachrichten, unabhängig vom aktuellen Filter. Der Vergleich schreibt keine Entscheidungen und zählt vorgemerkte Sichtungen noch zum Plan. g kannte nur eine Warnliste. Die g-Typen sind nachträglich zugeordnet. Die beiden Spalten enthalten dieselben Nachrichten, Referenzentscheidungen, Teilungen und Stichprobenstufen.
+
+1. Zuerst **Auffällige Nachrichten**, **Sichtungen gesamt** und die Sicherheitsfälle vergleichen. Auch unauffällige Nachrichten können Informationen oder fehlende Referenzen melden. Eine Nachricht zählt je Code und je Typ nur einmal. Die Anzahl der Meldungen kann die Nachrichtenzahl übersteigen.
+2. Unter **Ursache** die Codes und Häufigkeiten lesen. **Sperre** verhindert die Gruppenprüfung, **Einzige Sperre** zählt Nachrichten mit genau diesem einen sperrenden Code. Eine fehlende passende Gruppe kann trotzdem eine Einzelprüfung erfordern. **Sichtungen mit Ursache** umfasst auch ausgewählte Gruppenvertreter. Die Zahlen überlappen sich und messen keine kausale Zeitersparnis.
+3. Im Auswahlfeld einen Code wählen und **Nachrichten filtern** drücken. Die passive Vorschau zeigt die einzelnen Gründe. Vor einer Gruppenprüfung mit **Alle anzeigen** zur vollständigen Ansicht zurückkehren. Die Zeilen für Änderungen und Kombinationen stehen am Ende der Diagnose.
+4. Über **Markdown** oder **CSV** unter einem neuen Dateinamen lokal außerhalb von Git speichern. CSV verwendet UTF-8 und Semikolon. Beide Berichte enthalten feste Begriffe und Zähler. Kleine Fallzahlen können dennoch Rückschlüsse erlauben. Die übrigen Exporte und die Prüfhistorie sind vertraulich.
+
+[Ursachencodes, Grenzen und Messwerte](phase-2.4.6h.md)
 
 ## Erste Arbeitsrunde
 
@@ -34,7 +45,7 @@ Die Zielwerte im Dashboard gelten für bestätigte legitime Fälle, anfangs je 1
 
 ## Was die Vorschläge bedeuten
 
-Die Kategorie folgt gewichteten Begriffen im Betreff und den ersten 8.192 Textzeichen. Mehrdeutige Spitzenwerte führen zur Prüfung. Ohne eindeutigen Typ erscheint Sonstiges. Bei passenden Referenzen zählt die bestätigte Kategorie. „Rechnung“ oder eine bekannte Adresse allein kann keine legitime Sammelbestätigung auslösen.
+Die Kategorie gewichtet Betreff, Position, Dateinamen und die ersten 8.192 Textzeichen. Mehrdeutige Spitzenwerte führen zur Prüfung. Ohne eindeutigen Typ erscheint Sonstiges. Bei passenden Referenzen zählt die bestätigte Kategorie. „Rechnung“ oder eine bekannte Adresse allein kann keine legitime Sammelbestätigung auslösen.
 
 Die Vorlagenansicht vergleicht Adresse, Anzeigename, normalisierten Betreff und Text, MIME-Typen und Tiefen, Anhangsnamen und Linkhosts. Sie trennt Bestand, Postfach, Ordner, Teilgruppen und Prüfzustand. Ziffernfolgen, Beträge, Datums- und viele alphanumerische Vorgangsnummern werden vereinheitlicht. Ein Fingerabdruck der Vorlage ist kein Dublettennachweis. **Filter → Gruppierung** erlaubt breitere Vergleiche nach Adresse, Domain, Betreff, Unterhaltung, Text, MIME/Anhängen oder Linkdomains. Diese Ansichten erlauben nur die Einzelprüfung. In der Vorlagenansicht nach Gruppenkennung, Klasse, Postfach, Kategorie, Status und Datum eingrenzen. Für die Sammelbestätigung zusätzliche Filter aufheben.
 
@@ -45,7 +56,7 @@ Die Vorlagenansicht vergleicht Adresse, Anzeigename, normalisierten Betreff und 
 | Niedrig | Keine tragfähige Referenz, technische Lücke oder Warnsignal. Auch deutliche Spam- oder Phishingbegriffe bleiben Hinweise. |
 | Widersprüchlich | Abweichende Belege, Klassen oder Importkonflikt. Fachlich klären. |
 
-Kein Wert ist eine Wahrscheinlichkeit. Auch eine perfekte Kopie einer Vorlage kann gefälscht sein. Normalisierte Ziffern können relevante Änderungen verbergen. Anhangsinhalte werden nicht verglichen. Die Liste der Warnsignale ist unvollständig.
+Kein Wert ist eine Wahrscheinlichkeit. Auch eine perfekte Kopie einer Vorlage kann gefälscht sein. Normalisierte Ziffern können relevante Änderungen verbergen. Bei Anhängen werden Typen und ausgewählte Dateisignaturen geprüft. Eine Inhaltsprüfung findet nicht statt. Die Liste der Warnsignale ist unvollständig.
 
 **Aufteilen** trennt die unten markierten Mitglieder gemeinsam ab. **Aus Gruppe nehmen** trennt ein Mitglied. **Zurückstellen** und **Fortsetzen** ändern die Warteschlange für oben ausgewählte Gruppen. **Vorschlag ändern** setzt bis zur Neuanalyse eine abweichende Vorgabe für die Einzelprüfung. Diese Gruppe ist in dieser Ansicht für Sammelbestätigung gesperrt. Gruppenteilungen und Regeländerungen sind keine rückgängig machbaren fachlichen Entscheidungen.
 

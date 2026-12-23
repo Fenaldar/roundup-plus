@@ -38,8 +38,9 @@ class Workspace(Guided):
         self.banner = tk.Label(w,bg=NAVY,fg="white",font=("Segoe UI",11,"bold"),justify="left",padx=14,pady=12,anchor="w")
         self.banner.pack(fill="x")
         self.toolbar()
+        self.banner.bind("<Double-1>",lambda e:self.diagnose())
         bar = actions(w,[("Analysieren / fortsetzen",self.run),("Bestände aufteilen",self.split),
-                         ("Filter …",self.filter),("Alle anzeigen",self.reset),("Stichprobe",self.draw_sample),
+                         ("Diagnose g / h",self.diagnose),("Filter …",self.filter),("Alle anzeigen",self.reset),("Stichprobe",self.draw_sample),
                          ("Vorschlagsregeln",self.rules),("Rückgängig",self.undo)])
         button(bar,"Zurück",self.close)
         line = ttk.Frame(w)
@@ -90,6 +91,68 @@ class Workspace(Guided):
 
     def run(self):
         job(self.w,"Lokale Analyse",self.s.analyze,lambda _:self.ready())
+
+    def diagnose(self):
+        from diagnosis import compare
+        if self.current():
+            job(self.w,"Auffälligkeiten analysieren",lambda progress:compare(self.s,progress),self.report)
+
+    def report(self,result):
+        from tkinter import filedialog
+        from app import table
+        from diagnosis import render, pending
+        from inputs import local
+        win = tk.Toplevel(self.w)
+        win.title("Auffälligkeiten analysieren · offene Entwicklung")
+        win.geometry(f"{min(1120,self.w.winfo_screenwidth()-60)}x{min(700,self.w.winfo_screenheight()-90)}")
+        win.transient(self.w)
+        win.grab_set()
+        ttk.Label(win,padding=10,text="g* hatte keine Prioritäten. Typen rückblickend geschätzt. "
+                  "Die Sichtungen je Ursache überlappen sich.").pack(anchor="w")
+        bar = ttk.Frame(win,padding=6)
+        bar.pack(fill="x")
+        items = pending(self.rows)
+        causes = sorted({c for r in items.values() for c in r["codes"]})
+        choice = ttk.Combobox(bar,state="readonly",values=causes,width=23)
+        choice.pack(side="left")
+        if causes:
+            choice.current(0)
+
+        def close():
+            win.destroy()
+            self.w.grab_set()
+
+        def apply_filter():
+            code = choice.get()
+            if code:
+                close()
+                self.area.set("Arbeitsliste")
+                self.filters = {}
+                self.queue.set(ALL)
+                self.lens = "Vorlagen"
+                self.subset = {sha for sha,r in items.items() if code in r["codes"]}
+                self.draw()
+                self.banner.config(text=self.banner.cget("text")+" · Filter "+code)
+
+        def save(fmt):
+            path = filedialog.asksaveasfilename(parent=win,initialfile="Diagnose-246h."+fmt,
+                    defaultextension="."+fmt,filetypes=[(fmt.upper(),"*."+fmt)])
+            if path:
+                try:
+                    with open(local(path,private=True),"x",encoding="utf-8-sig",newline="") as out:
+                        out.write(render(result,fmt))
+                except (OSError,ValueError) as exc:
+                    messagebox.showerror("Neuen Dateinamen wählen",str(exc),parent=win)
+
+        button(bar,"Nachrichten filtern",apply_filter)
+        button(bar,"Markdown",lambda:save("md"))
+        button(bar,"CSV",lambda:save("csv"))
+        button(bar,"Schließen",close)
+        win.protocol("WM_DELETE_WINDOW",close)
+        view = table(win,dict(section=("Bereich",190),g=("2.4.6g*",85),h=("2.4.6h",85),
+                               metric=("Kennzahl / Ursache",850)))
+        for section,key,g,h in result:
+            view.insert("","end",values=(section,g,h,key))
 
     def ready(self):
         self.batches = self.s.db.execute("SELECT COUNT(*) FROM history WHERE reason='Prüfgruppen bestätigt'").fetchone()[0]

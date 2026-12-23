@@ -19,18 +19,44 @@ class Passive(HTMLParser):
         self.hidden = 0
         self.text = []
         self.links = []
+        self.anchor = None
+        self.cids = set()
+        self.extra = set()
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style", "head"):
             self.hidden += 1
-        elif tag == "a" and len(self.links) < 100:
-            self.links.append((dict(attrs).get("href") or "")[:1024])
+        elif tag == "img":
+            src = dict(attrs).get("src") or ""
+            if src.startswith("cid:"):
+                self.cids.add(src[4:])
+        elif tag == "a":
+            href = dict(attrs).get("href") or ""
+            if len(self.links)>=100 or len(href)>1024:
+                self.extra.add("LIMIT")
+            else:
+                self.links.append(href)
+            if self.anchor or sum(k=="href" for k,v in attrs)>1:
+                self.extra.add("MIME_ERROR")
+            self.anchor = (href,len(self.text))
         elif tag in ("br", "p", "div", "li", "tr"):
             self.text.append("\n")
 
     def handle_endtag(self, tag):
         if tag in ("script", "style", "head"):
             self.hidden = max(0, self.hidden-1)
+        if tag=="a" and self.anchor:
+            from urllib.parse import urlsplit
+            from findings import host
+            href,start = self.anchor
+            self.anchor = None
+            visible = "".join(self.text[start:]).strip()
+            for shown in re.findall(r"(?i)(?:https?://)?(?:[\w-]+\.)+[a-z]{2,}",visible):
+                try:
+                    if host(shown.split("//")[-1])!=host(urlsplit(href).hostname or ""):
+                        self.extra.add("LINK_MASK")
+                except ValueError:
+                    self.extra.add("LINK_INVALID")
 
     def handle_data(self, data):
         if not self.hidden:
@@ -68,6 +94,7 @@ def parse(raw, analyze=False):
     parts, files, links = [], [], []
     complete = True
     kinds = []
+    cids,extra = set(),set()
     stack = [(msg, 0)]
     count = 0
     while stack:
@@ -83,16 +110,24 @@ def parse(raw, analyze=False):
         elif part.is_multipart():
             stack.extend((p, depth+1) for p in reversed(list(part.iter_parts())))
         elif kind in ("text/plain", "text/html"):
-            payload = (part.get_payload(decode=True) or b"")[:131072]
+            payload = part.get_payload(decode=True) or b""
+            if len(payload)>131072:
+                extra.add("LIMIT")
+                payload = payload[:131072]
             try:
                 content = payload.decode(part.get_content_charset() or "utf8", "replace")
             except (LookupError, UnicodeError, ValueError):
+                extra.add("FORMAT")
                 content = payload.decode("utf8", "replace")
             if kind == "text/html":
                 html = Passive()
                 html.feed(content)
                 content = "".join(html.text)
                 links.extend(html.links)
+                extra.update(html.extra)
+                if html.anchor:
+                    extra.add("MIME_ERROR")
+                cids.update(html.cids)
             parts.append(clean(content))
         complete &= not bool(part.defects)
     body = "\n".join(parts)[:65536]
@@ -113,7 +148,11 @@ def parse(raw, analyze=False):
                 thread=key(ids[0] if ids else ""), similar=key(normalized) if len(normalized)>30 else "")
     if analyze:
         from patterns import features
-        result["features"] = features(msg, header, body, links, files, kinds, domain, complete)
+        from findings import extract
+        legacy = features(msg, header, body, links, files, kinds, domain, complete)
+        if any(len(x)>=1024 for x in links):
+            extra.add("LIMIT")
+        result["features"] = extract(msg,header,body,links,files,domain,legacy,cids,extra)
     return result
 
 

@@ -2,7 +2,9 @@
 
 Lokales Werkzeug für Windows 11 x64. Es bereitet private Benchmarks vor und gehört nicht zur produktiven PHP-Installation.
 
-## 2.4.6g · Aufbereitung
+## 2.4.6h · Aufbereitung
+
+**Diagnose g / h** vergleicht den Prüfplan für die offene Entwicklung und exportiert ausschließlich aggregierte Zahlen.
 
 Vor dem Öffnen vorhandener Daten die [Aktualisierungsanleitung](../../docs/corpus-manager-update.md) lesen. Für große Importe [Aufbereitung](../../docs/corpus-manager-automation.md) verwenden. Im ZIP liegen beide Anleitungen unter docs.
 
@@ -18,7 +20,7 @@ Unter **Aufbereitung → Nächste Gruppe prüfen** die vorgeschlagenen Beispiele
 
 Das Paket lässt sich mit vorhandener Python-Laufzeit verschieben. Es enthält keine EXE und keine eingebettete Laufzeit. Den Programmordner und den privaten Datenordner getrennt halten.
 
-Im Repository stehen [Handbuch](../../docs/corpus-manager.md), [Sicherheitsgrenzen](../../docs/corpus-manager-safety.md), [Tests](../../docs/corpus-manager-tests.md) und [Phasenbericht](../../docs/phase-2.4.6g.md). Im entpackten Paket dieselben Dateien im Unterordner docs öffnen.
+Im Repository stehen [Handbuch](../../docs/corpus-manager.md), [Sicherheitsgrenzen](../../docs/corpus-manager-safety.md), [Tests](../../docs/corpus-manager-tests.md) und [Phasenbericht](../../docs/phase-2.4.6h.md). Im entpackten Paket dieselben Dateien im Unterordner docs öffnen.
 
 ## Komponenten und Lizenzen
 

@@ -51,6 +51,8 @@ def trial(path, capture=None):
             for i in range(first,min(first+1900,n)):
                 z.writestr(f"{i}.eml",sample(i))
     root = tk.Tk()
+    if not capture:
+        root.withdraw()
     style(root)
     s = Store(path/"data")
     app = App(root,s)

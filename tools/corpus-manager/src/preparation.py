@@ -17,10 +17,10 @@ QUEUE = ("Plausible Gruppen","Hoch","Mittel","Unklar","Widersprüchlich","Abweic
 SAMPLE = ("Zufällig","Je Gruppe","Je Kategorie","Je Postfach","Ausreißer")
 
 
-def load_rows(s, progress):
+def load_rows(s, progress, legacy=False):
     db = s.db
-    missing = db.execute("""SELECT sha FROM preparation JOIN mail USING(sha)
-        WHERE (features IS NULL OR features NOT LIKE '%"schema": "g"%') AND NOT reserved AND valid AND dataset!='validation' AND state!='excluded'""").fetchall()
+    missing = [] if legacy else db.execute("""SELECT sha FROM preparation JOIN mail USING(sha)
+        WHERE (features IS NULL OR NOT json_valid(features) OR CASE WHEN json_valid(features) THEN json_extract(features, '$.schema') IS NOT 'h' END) AND NOT reserved AND valid AND dataset!='validation' AND state!='excluded'""").fetchall()
     # Commit checkpoints independently. No classifications are written here.
     with Analyzer() as parser:
         for i in range(0,len(missing),32):
@@ -45,7 +45,13 @@ def load_rows(s, progress):
             # Only opaque conversation keys are needed for overlap protection.
             r = {k:r[k] for k in ("sha","thread","campaign","similar","dataset","used","reserved","state")}
             r.update(box="",category="",locked=True)
-        f = json.loads(data) if data and not r["reserved"] and r["state"]!="excluded" else {}
+        f = json.loads(data) if data and not r["reserved"] and r.get("valid") and r["state"]!="excluded" else {}
+        h = f
+        f = h.get("legacy",{})
+        if not legacy:
+            r.update(codes=set(h.get("codes",[])),fields=h.get("fields",{}),docs=h.get("docs",""),
+                     transport=h.get("transport",""),alternative=h.get("alternative",False),destinations=h.get("destinations",[]),route=h.get("route",""),bounce=h.get("bounce",""))
+            f = f | {k:h[k] for k in ("category","review_topic","words") if k in h}
         r.update(review_topic=f.get("review_topic",""),layout=f.get("layout",""),words=f.get("words",[]))
         r["neutral"] = f.get("category","")
         r["topic"] = f.get("topic","")
@@ -54,7 +60,7 @@ def load_rows(s, progress):
         r["hosts"] = f.get("links","")
         r["rule"] = fingerprint(r.get("address"),r.get("name"),r["topic"],f.get("structure"),
                                 f.get("links"),f.get("body"))
-        risk = list(f.get("risk",[]))
+        risk = list(f.get("risk",[])) if legacy else []
         try:
             datetime.fromisoformat(r.get("date",""))
             readable = bool(f.get("enough") and r["topic"] and r["domain"] and r["valid"]
@@ -73,8 +79,21 @@ def load_rows(s, progress):
 def analyze(s,progress):
     s.invalidate()
     version = s.version()[1]
-    rows = load_rows(s,progress)
+    rows,rules = evaluate(s,progress)
+    require(version==s.version()[1],"Bestand geändert. Erneut analysieren.")
+    s.analysis,s.rules,s.revision = rows,rules,s.version()
+    return " · ".join(f"{n} {k}" for k,n in metrics(rows).items())
+
+
+def evaluate(s,progress,legacy=False):
+    from findings import contextualize, finalize
+    rows = load_rows(s,progress,legacy)
     controls = s.get("controls",{})
+    if not legacy:
+        for r in rows:
+            if r["warnings"]:
+                r["codes"].add("OVERLAP")
+        contextualize(rows,controls)
     evidence = defaultdict(Counter)
     addresses, names, domains = set(),set(),set()
     known, days = set(),set()
@@ -125,7 +144,7 @@ def analyze(s,progress):
             level = "Hoch" if n>=3 else "Mittel"
             why = f"{n} Referenztage · Adresse, Name, Betreff, Text, MIME, Anhänge und Linkdomains gleichartig"
         elif not observations:
-            if r["address"] in addresses and (
+            if legacy and r["address"] in addresses and (
                     r["address"],r["review_topic"],r["neutral"],r["layout"],r["hosts"]) not in known:
                 warnings.append("Bekannte Adresse mit verändertem Muster")
             elif r["name"].casefold() in names and r["domain"] not in domains:
@@ -142,6 +161,8 @@ def analyze(s,progress):
             level,label = "Niedrig",(r["keyword"] if dev else "") or "uncertain"
         if r["technical"]:
             warnings.append("Datum, Absender, Text oder MIME unzureichend")
+        if not legacy and why=="Keine passende Einzelprüfung":
+            why = "Ohne Klassenregel"
         if r["reserved"]:
             label,category,why,level = "uncertain","","Unabhängige Sichtung","Niedrig"
             conflict = False
@@ -157,14 +178,14 @@ def analyze(s,progress):
         gid = fingerprint(key if not r["technical"] else r["sha"], r["dataset"],r["box"],r["folder"],
                           r["section"],queue,label,category,r["state"])
         if r["state"]=="confirmed" and control=="Nachprüfen" and dev:
-            why = "Stichprobenfehler · Bestätigung erneut prüfen · "+why
-        r.update(active=active,gid=gid,proposal=label,suggested=category,reason=" · ".join(warnings+[why]),
+            why = ("Stichprobenfehler · " if legacy else "")+"Bestätigung erneut prüfen · "+why
+        r.update(active=active,gid=gid,proposal=label,suggested=category,reason=" · ".join(warnings+[why]) if legacy else why,
                  confidence=level,refs=n,queue=queue,contradiction=bool(conflict))
     progress("Gruppen bilden")
-    assess(rows,s.get("companies",[]),s.get("sampling",DEFAULT))
-    require(version==s.version()[1],"Bestand geändert. Erneut analysieren.")
-    s.analysis,s.rules,s.revision = rows,rules,s.version()
-    return " · ".join(f"{n} {k}" for k,n in metrics(rows).items())
+    assess(rows,s.get("companies",[]),s.get("sampling",DEFAULT),legacy)
+    if not legacy:
+        finalize(rows)
+    return rows,rules
 
 
 def grouped(rows):

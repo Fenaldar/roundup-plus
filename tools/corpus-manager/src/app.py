@@ -62,7 +62,7 @@ def actions(parent, items):
 class App:
     def __init__(self,root,store):
         self.root,self.s = root,store
-        root.title("Roundup Plus · Corpus Manager 2.4.6g")
+        root.title("Roundup Plus · Corpus Manager 2.4.6h")
         root.geometry(f"{min(1480,root.winfo_screenwidth()-60)}x{min(870,root.winfo_screenheight()-90)}")
         root.minsize(1000,620)
         root.report_callback_exception = lambda t,v,b:messagebox.showerror("Vorgang fehlgeschlagen",str(v))

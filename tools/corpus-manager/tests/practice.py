@@ -113,7 +113,8 @@ def simulate(s,truth):
     stats = prep.metrics(s.analysis)
     stats.update(joint=len(eligible),mixed=sum(len(g) for g in eligible.values()
         if len({truth[r["sha"]][1] for r in g})>1),
-        missed=sum(bool(truth[r["sha"]][3]) and not (r["warnings"] or r["contradiction"]) for r in pending),
+        missed=sum(bool(truth[r["sha"]][3]) and not (r["warnings"] or r["contradiction"] or
+            (truth[r["sha"]][3]=="mime" and "MIME" in r.get("codes",[]) and not r["joint"])) for r in pending),
         unsafe=sum(bool(truth[x][3]) for x in included),
         wrong=sum(r["proposal"] not in ("uncertain",truth[r["sha"]][4]) for r in pending),
         wrong_category=sum(r["suggested"]!=truth[r["sha"]][2] for r in pending),

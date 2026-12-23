@@ -63,6 +63,8 @@ def trial(path,n,capture=None):
                 z.writestr(f"{i}.eml",raw)
                 truth[digest(raw)] = (t,variant,seed,i)
     root = tk.Tk()
+    if not capture:
+        root.withdraw()
     style(root)
     s = Store(path/"data")
     app = App(root,s)
@@ -103,6 +105,10 @@ def trial(path,n,capture=None):
     groups = {}
     measure("group",lambda:groups.update(grouped(s.analysis)))
     stats.update(metrics(s.analysis))
+    for group in groups.values():
+        if group[0]["joint"]:
+            assert all(truth[r["sha"]][1] in (0,3) for r in group)
+            assert len({truth[r["sha"]][0] for r in group})==1
     stats["db_bytes"] = (s.path/"corpus.sqlite3").stat().st_size
     start = clock()
     app.refresh()

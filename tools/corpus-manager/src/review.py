@@ -41,11 +41,37 @@ def select(group, counts=DEFAULT, seed="246g"):
     return tuple(chosen)
 
 
-def assess(rows, companies, counts):
+def split_templates(buckets):
+    # Compare only to immutable anchors, never to the last member. Bound
+    # comparisons for untrusted high-cardinality buckets.
+    for (family,signature),group in buckets.items():
+        anchors = []
+        clusters = defaultdict(list)
+        for r in group:
+            words = set(r["words"])
+            for index,anchor in enumerate(anchors):
+                if len(words & anchor)>=.72*len(words | anchor):
+                    break
+            else:
+                index = len(anchors)
+                if index<64:
+                    anchors.append(words)
+                else:
+                    index = r["sha"]
+            clusters[index].append(r)
+        for index,members in clusters.items():
+            if len(clusters)>1:
+                for r in members:
+                    r["codes"].add("TEMPLATE")
+            yield family,signature,index,members
+
+
+def assess(rows, companies, counts, legacy=False):
     buckets = defaultdict(list)
     families = defaultdict(Counter)
     labels = defaultdict(set)
     contextual = defaultdict(set)
+    variants = defaultdict(lambda:defaultdict(Counter))
     identities = defaultdict(Counter)
     subjects = defaultdict(Counter)
     for r in rows:
@@ -72,6 +98,12 @@ def assess(rows, companies, counts):
         owner = r["domain"] if company(r["domain"],companies) else r["address"]
         family = (owner,r["box"],r["folder"],r["section"],r["review_topic"],r["neutral"])
         signature = (r["layout"],r["hosts"])
+        if not legacy:
+            signature = (r["docs"],r["alternative"],r["transport"],r["bounce"],"PORTAL" in r["codes"],
+                         r["fields"].get("PAYEE"),r["fields"].get("PAYMENT"))
+            if not r["warnings"] and not r["technical"]:
+                for k in ("layout","route","docs"):
+                    variants[family][k][r[k]] += 1
         if not r["warnings"] and not r["technical"]:
             families[family][signature] += 1
         if r["queue"]==8 and r["origin"] in ("Manuell","Einzelprüfung") and not r["conflict"]:
@@ -85,7 +117,9 @@ def assess(rows, companies, counts):
     for family,counts_by_signature in families.items():
         first,frequency = counts_by_signature.most_common(1)[0]
         dominant[family] = first if frequency*2>sum(counts_by_signature.values()) else None
-    for (family,signature),group in buckets.items():
+    modes = {(f,k):c.most_common(1)[0][0] for f,items in variants.items() for k,c in items.items()}
+    partitions = (((f,s,0,g) for (f,s),g in buckets.items()) if legacy else split_templates(buckets))
+    for family,signature,index,group in partitions:
         clean = []
         for r in group:
             warnings = r["warnings"]
@@ -93,7 +127,12 @@ def assess(rows, companies, counts):
             r["support"] = support
             if support and not r["refs"]:
                 r["reason"] += f" · {support} ähnliche Referenztage als Orientierung, keine Klassenregel"
-            if dominant.get(family,signature)!=signature:
+            if not legacy:
+                for field,code in (("layout","MIME"),("route","URL_PATH"),("docs","DOCUMENT")):
+                    values = variants[family][field]
+                    if len(values)>1 and r[field]!=modes[family,field]:
+                        r["codes"].add(code)
+            if legacy and dominant.get(family,signature)!=signature:
                 warnings.append("Andere Linkziele oder MIME-Struktur")
             if len(labels[family])>1:
                 r.update(contradiction=True,queue=4)
@@ -108,7 +147,7 @@ def assess(rows, companies, counts):
                 continue
             else:
                 r.update(status="Referenzprüfung erforderlich",queue=3)
-            r.update(gid=r["sha"],reason=" · ".join(dict.fromkeys(warnings+[r["reason"]])))
+            r.update(gid=r["sha"],reason=" · ".join(dict.fromkeys(warnings+[r["reason"]])) if legacy else r["reason"])
         if not clean:
             continue
         # A fixed common vocabulary bound, no transitive merging or pairwise scan.
@@ -117,7 +156,7 @@ def assess(rows, companies, counts):
         matches = []
         for r in clean:
             tokens = set(r["words"])
-            if len(tokens & core) >= .72*len(tokens | core):
+            if not legacy or len(tokens & core) >= .72*len(tokens | core):
                 matches.append(r)
             else:
                 r["warnings"].append("Abweichende Textvorlage")
@@ -135,7 +174,7 @@ def assess(rows, companies, counts):
             r.update(gid=r["sha"],queue=2 if r["confidence"]=="Mittel" else 1 if r["confidence"]=="Hoch" else 3)
             continue
         strict = all(r["queue"]==1 for r in matches) and len({r["rule"] for r in matches})==1
-        gid = fingerprint("review",family,signature)
+        gid = fingerprint("review",family,signature) if legacy else fingerprint("review-h",family,signature,index)
         ids = select(matches,counts)
         # Every employee in a mixed group must be seen at least once.
         selected = set(ids)

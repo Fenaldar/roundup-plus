@@ -59,7 +59,8 @@ class Automation(unittest.TestCase):
         allowed = {r["sha"]:dict(label="legitimate",category="Rechnung",state="confirmed")
                    for r in s.analysis if r["queue"]==0}
         self.assertEqual(set(allowed),set(ids[3:8]))
-        self.assertEqual(len(sample(s.analysis,"Ausreißer",100,"x")),6)
+        # The fresh contact also links to an unrelated domain.
+        self.assertEqual({r["sha"] for r in sample(s.analysis,"Ausreißer",100,"x")},set(ids[8:]))
         with self.assertRaises(ValueError):
             confirm(s,s.analysis,allowed|{ids[-1]:allowed[ids[3]]})
         self.assertEqual(len(next(Path(export(s,"development")).rglob("manual.labels")).read_text().splitlines()),3)
@@ -118,6 +119,8 @@ class Automation(unittest.TestCase):
         self.assertFalse(any(r["queue"]==0 for r in s.analysis))
         s.freeze()
         s.analyze()
+        from diagnosis import compare
+        self.assertIn(("Vergleich","Offen",5,5),compare(s))
         self.assertFalse(any("gid" in r for r in s.analysis if r["sha"] in v))
         with self.assertRaises(ValueError):
             s.change(v,dict(dataset="development"),"Korrektur",True)
