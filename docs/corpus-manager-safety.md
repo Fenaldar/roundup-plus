@@ -18,3 +18,11 @@ Kein IMAP, Versand, DNS, Upload, Updateabruf, Cloud-Dienst, Browser oder Telemet
 - Sicherung über SQLite Backup API, Integritäts-, Referenz-, Mengen- und Hashprüfung vor Veröffentlichung. Eine Wiederherstellung erfordert ein leeres Ziel. Die Prüfung ist kein Echtheitsnachweis gegen gezielte Manipulation.
 
 Die Validierungssperre schützt innerhalb des Arbeitsbereichs gegen unbeabsichtigte Änderungen. Sie ist keine Zugriffskontrolle für andere Programme. Auch frühere Exporte und Backups bleiben lesbar. Keine Entwicklung mit Validierungsinhalten. Ein Konflikt durch einen erneuten Import kann einen Fall bis zur manuellen Klärung vom Export ausschließen.
+
+## Aufbereitung und Migration
+
+[Vor dem Wechsel sichern](corpus-manager-update.md). Schema 2 ergänzt ausschließlich eine Hilfstabelle. Diese enthält ebenfalls private Metadaten. Eine Rückkehr zu Schema 1 erfordert die Sicherung. Nur eine Instanz öffnen. Das Anwendungsfenster kann während der ersten Sicherung warten.
+
+Der Parser berechnet passive Merkmale im begrenzten Kindprozess. Indizes nach Fingerabdruck und verbundene Gruppen ersetzen paarweise Vollvergleiche. Der Speicher wächst mit der Zahl der Nachrichten. Die Warteschlange berücksichtigt weder externe Abfragen noch produktive Filterergebnisse. Regeländerungen, frühere Vorschläge und Vertrauenswerte sind keine unabhängigen Bewertungen. Alte manuelle Bestätigungen tragen die Herkunft Manuell. Schema 1 belegt nicht zweifelsfrei, ob diese einzeln oder gesammelt erfolgt sind. Vor Verwendung als Referenz die Historie überprüfen.
+
+Die Datenbank merkt sich Entwicklungs- und Validierungsbindung ab der Migration, selbst bei Rückgängig oder einer Rückkehr in den Eingang. Unbekannte Nutzungen in anderen Datenbanken oder älteren Exporten kann sie nicht erkennen. Einfrieren schließt die Validierung von Bedienung in der Aufbereitung aus. Im bisherigen Editor bleiben ausdrücklich begründete Korrekturen möglich. Weitere Grenzen und Sichtungsregeln stehen im [Leitfaden](corpus-manager-automation.md).

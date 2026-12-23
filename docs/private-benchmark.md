@@ -219,3 +219,7 @@ manual.labels with --labels to enable ZIP directories and exact-byte labels.
 Only confirmed legitimate and spam cases qualify, with confirmed phishing
 mapped to spam. Never use validation exports for development. Keep all data,
 hashes, manifests and reports outside the checkout and web root.
+
+## Herkunft ab Corpus Manager 2.4.6f
+
+Vorab die Bestände [gruppenerhaltend trennen](corpus-manager-automation.md). Entwicklungsdaten, einzelne Sichtungen und Sammelprüfungen im privaten Prüfbericht unterscheiden. Für die Validierung nur getrennt und unabhängig bestätigte Nachrichten verwenden. Die Trennung gilt pro Arbeitsdatenbank. Vor dem Zusammenführen externer Exporte SHA-256 und Kampagnen prüfen. Weder Vorschlagsregeln noch Vertrauensstufen werden als Benchmarklabels exportiert. Es gelten weiterhin die PHP-Grenzen je Klasse.

@@ -68,7 +68,7 @@ def database(path):
 
 
 def validate(db):
-    require(db.execute("PRAGMA user_version").fetchone()[0] == 1
+    require(db.execute("PRAGMA user_version").fetchone()[0] in (1,2)
             and db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
             and not db.execute("PRAGMA foreign_key_check").fetchone()
             and db.execute("SELECT count(*) FROM originals").fetchone()[0]
@@ -92,14 +92,36 @@ class Store:
             if os.name != "nt":
                 file.chmod(0o600)
             self.db.executescript(SCHEMA)
-        validate(self.db)
+        self.invalidate()
+        try:
+            validate(self.db)
+            if self.db.execute("PRAGMA user_version").fetchone()[0]==1:
+                if not new:
+                    self.backup()
+                with self.db:
+                    self.db.execute("BEGIN IMMEDIATE")
+                    self.db.execute("""CREATE TABLE preparation(
+                        sha TEXT PRIMARY KEY REFERENCES mail, features TEXT, used INTEGER DEFAULT 0,
+                        reserved INTEGER DEFAULT 0, section TEXT DEFAULT '', hold INTEGER DEFAULT 0)""")
+                    self.db.execute("""INSERT INTO preparation(sha,used,reserved)
+                        SELECT sha,dataset='development',dataset='validation' FROM mail""")
+                    self.db.execute("PRAGMA user_version=2")
+                    validate(self.db)
+            self.db.execute("SELECT features,used,reserved,section,hold FROM preparation LIMIT 0")
+            require(not self.db.execute("""SELECT 1 FROM mail LEFT JOIN preparation USING(sha)
+                WHERE used IS NULL OR (dataset='validation' AND (used OR NOT reserved))
+                OR (dataset='development' AND (reserved OR NOT used)) LIMIT 1""").fetchone(),
+                "Unvollständige oder widersprüchliche Bestandszuordnung")
+        except Exception:
+            self.db.close()
+            raise
 
     def get(self, name, default=None):
         row = self.db.execute("SELECT value FROM settings WHERE name=?", (name,)).fetchone()
         return json.loads(row[0]) if row else default
 
     def configure(self, name, value):
-        require(name in ("goals", "boxes"))
+        require(name in ("goals", "boxes", "controls", "automatic"))
         with self.db:
             self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (name, json.dumps(value)))
 
@@ -107,26 +129,34 @@ class Store:
         self.db.execute("INSERT INTO history VALUES(?,?,?,?,?)",
                         (now(), sha, reason, json.dumps(before, ensure_ascii=False), json.dumps(after, ensure_ascii=False)))
 
-    def ingest(self, paths, hint="unclassified", box="", folder="", progress=noop):
+    def ingest(self, paths, hint="unclassified", box="", folder="", progress=noop, automatic=None):
         require(hint in CLASSES and box in BOXES)
+        if automatic is None:
+            automatic = self.get("automatic", False)
         batch = now()+" "+uuid.uuid4().hex[:6]
-        count = added = conflicts = 0
+        count = added = conflicts = ignored = 0
         with self.db, Analyzer() as parser:
             self.db.execute("BEGIN IMMEDIATE")
             for source, raw in messages(paths):
                 count += 1
                 progress(count)
                 sha = digest(raw)
-                old = self.db.execute("SELECT label FROM mail WHERE sha=?", (sha,)).fetchone()
+                old = self.db.execute("SELECT label,dataset FROM mail WHERE sha=?", (sha,)).fetchone()
                 if not old:
-                    meta = parser.inspect(raw)
+                    meta = parser.inspect(raw, automatic)
+                    features = meta.pop("features",None)
                     detail = meta.pop("detail")
                     meta.update(sha=sha, label=hint, state="unchecked" if hint=="unclassified" else "provisional",
                                 box=box, folder=folder)
                     self.db.execute(f"INSERT INTO mail({','.join(meta)}) VALUES({','.join('?'*len(meta))})",
                                     tuple(meta.values()))
                     self.db.execute("INSERT INTO originals VALUES(?,?,?)", (sha, raw, detail))
+                    self.db.execute("INSERT INTO preparation(sha,features) VALUES(?,?)",
+                                    (sha,json.dumps(features) if features else None))
                     added += 1
+                elif old[1]=="validation" and self.get("frozen"):
+                    ignored += 1
+                    continue
                 elif hint != "unclassified" and old[0] not in ("unclassified", hint):
                     self.db.execute("UPDATE mail SET conflict=1 WHERE sha=?", (sha,))
                     conflicts += 1
@@ -134,7 +164,25 @@ class Store:
             require(count, "Keine EML gefunden")
             progress(count)
         self.undo_stack.clear()
-        return f"{count} gelesen · {added} neu · {count-added} Dubletten · {conflicts} Konflikte"
+        self.invalidate()
+        result = f"{count} gelesen · {added} neu · {count-added} Dubletten · {conflicts} Konflikte"
+
+        if ignored:
+            result += f" · {ignored} gesperrte Kopien ignoriert"
+        if automatic:
+            try:
+                result += "\n"+self.analyze(progress)
+            except InterruptedError:
+                result += "\nAnalyse pausiert. Unter Aufbereitung fortsetzen."
+        return result
+
+    def invalidate(self):
+        self.analysis = []
+        self.rules = {}
+
+    def analyze(self, progress=noop):
+        from preparation import analyze
+        return analyze(self,progress)
 
     def rows(self):
         frozen = self.get("frozen")
@@ -143,6 +191,8 @@ class Store:
         index = defaultdict(list)
         for r in rows:
             r.update(groups=[], overlap=False, locked=bool(frozen and r["dataset"]=="validation"))
+            if r["dataset"]=="validation" and r["state"]!="confirmed" and not r["locked"]:
+                r["label"] = "unclassified"
             for k in GROUPS:
                 if r[k]:
                     index[k, r[k]].append(r)
@@ -172,7 +222,7 @@ class Store:
         lines = []
         for batch,source,hint,box,folder in sources:
             path,sep,entry = source.partition(" / ")
-            lines.append(" · ".join([batch,os.path.basename(path)+sep+entry,CLASSES[hint],box,folder]))
+            lines.append(" · ".join([batch,os.path.basename(path)+sep+entry,"" if row[0]=="validation" else CLASSES[hint],box,folder]))
         return text+"\n\nPRÜFUNG · "+row[1]+"\nHERKUNFT\n"+"\n".join(lines)
 
     def freeze(self):
@@ -183,15 +233,18 @@ class Store:
             self.db.execute("INSERT INTO settings VALUES('frozen',?)", (json.dumps(now()),))
             self.audit("*", "Validierung eingefroren", {}, {})
         self.undo_stack.clear()
+        self.invalidate()
 
     def change(self, ids, patch, reason="", acknowledge=False):
         require(ids and patch and set(patch) <= set(EDIT))
         self._apply(dict.fromkeys(ids, patch), reason.strip(), acknowledge)
 
-    def _apply(self, changes, reason, acknowledge, undo=False):
+    def _apply(self, changes, reason, acknowledge, undo=False, bulk=False, expected=None):
         reverse = {}
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            if expected is not None:
+                require(expected is self.analysis and self.version()==self.revision, "Analyse erneut starten")
             frozen = self.get("frozen")
             for sha, patch in changes.items():
                 row = dict(self.db.execute("SELECT * FROM mail WHERE sha=?", (sha,)).fetchone())
@@ -200,23 +253,40 @@ class Store:
                 require(new["label"] in CLASSES and new["state"] in STATES and new["dataset"] in SETS
                         and new["box"] in BOXES and not (new["state"]=="confirmed" and new["label"]=="unclassified"),
                         "Bitte eine gültige Klasse und einen passenden Prüfstatus wählen")
+                used,reserved = self.db.execute("SELECT used,reserved FROM preparation WHERE sha=?", (sha,)).fetchone()
+                if new["dataset"]=="validation":
+                    require(not used, "Schon für Entwicklung vorgesehen. Unabhängige Validierung gesperrt.")
+                    if old["dataset"]!="validation":
+                        require(new["state"]!="confirmed", "Zuerst unbestätigt trennen, dann unabhängig sichten")
+                    if new["state"]=="confirmed" and new["label"] not in ("uncertain","unclassified") and (
+                            new["label"]!=old["label"] or old["state"]!="confirmed"):
+                        require(len(changes)==1 and "label" in patch, "Validierung einzeln mit eigener Klasse bestätigen")
+                    self.db.execute("UPDATE preparation SET reserved=1 WHERE sha=?", (sha,))
+                if new["dataset"]=="development":
+                    require(not reserved, "Validierung bleibt vom Lernen getrennt")
+                    self.db.execute("UPDATE preparation SET used=1 WHERE sha=?", (sha,))
                 locked = frozen and "validation" in (old["dataset"], new["dataset"])
                 require(not locked or (reason and acknowledge and not undo), "Korrekturgrund und Bestätigung erforderlich")
                 if not undo:
                     require(acknowledge or not ((old["state"]=="confirmed" and
                             (new["label"],new["state"]) != (old["label"],old["state"])) or
                             (old["conflict"] and "label" in patch)), "Änderung ausdrücklich bestätigen")
-                    if "label" in patch or "state" in patch:
-                        new["origin"] = "Manuell"
+                    if "label" in patch or ("state" in patch and new["state"]!=old["state"]):
+                        new["origin"] = ("Sammelbestätigung" if bulk or len(changes)>1 else
+                                         "Unabhängige Sichtung" if new["dataset"]=="validation" else "Einzelprüfung")
                     if "label" in patch and acknowledge:
                         new["conflict"] = 0
                 reverse[sha] = old
                 self.db.execute("UPDATE mail SET "+",".join(k+"=?" for k in new)+" WHERE sha=?",
                                 (*new.values(), sha))
-                self.audit(sha, reason or "Manuell", old, new)
+                self.audit(sha, reason or new["origin"], old, new)
+        self.invalidate()
         if not undo:
             self.undo_stack.append(reverse)
             self.undo_stack = self.undo_stack[-30:]
+
+    def version(self):
+        return self.db.total_changes, self.db.execute("PRAGMA data_version").fetchone()[0]
 
     def undo(self):
         require(self.undo_stack, "Keine Änderung verfügbar")

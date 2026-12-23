@@ -41,7 +41,7 @@ def key(value):
     return hashlib.sha256(value.encode()).hexdigest()[:16] if value else ""
 
 
-def parse(raw):
+def parse(raw, analyze=False):
     sep = re.search(rb"\r?\n\r?\n", raw[:262144])
     if not sep or raw[:sep.end()].count(b"\n") > 2000:
         raise ValueError()
@@ -67,6 +67,7 @@ def parse(raw):
         pass
     parts, files, links = [], [], []
     complete = True
+    kinds = []
     stack = [(msg, 0)]
     count = 0
     while stack:
@@ -76,6 +77,7 @@ def parse(raw):
         if depth > 16 or count > 200:
             raise ValueError()
         kind = part.get_content_type()
+        kinds.append((depth,kind[:128]))
         if part.get_filename() or part.is_attachment() or part.get_content_maintype() not in ("text", "multipart"):
             files.append(f"{clean(part.get_filename() or 'ohne Namen')[:256]} · {clean(kind)[:128]}")
         elif part.is_multipart():
@@ -104,11 +106,15 @@ def parse(raw):
               f"Return-Path   {header('Return-Path')}\n\n{body}\n\nLINKS · nur Text\n"
               + "\n".join(dict.fromkeys(links))[:8192] + "\n\nANHÄNGE\n" + "\n".join(files)
               + "\n\nAUTHENTIFIZIERUNG · ungeprüft\n" + auth)
-    return dict(name=name or sender, address=address, domain=domain, subject=subject, date=date,
+    result = dict(name=name or sender, address=address, domain=domain, subject=subject, date=date,
                 attachments=len(files), detail=clean(detail), valid=int(complete and bool(msg.keys())),
                 campaign=key(domain+" "+re.sub(r"\d+", "#", topic)) if domain and topic else "",
                 edition=key(address+topic) if address and topic else "",
                 thread=key(ids[0] if ids else ""), similar=key(normalized) if len(normalized)>30 else "")
+    if analyze:
+        from patterns import features
+        result["features"] = features(msg, header, body, links, files, kinds, domain, complete)
+    return result
 
 
 class Analyzer:
@@ -124,11 +130,11 @@ class Analyzer:
             self.pool.join()
             self.pool = None
 
-    def inspect(self, raw):
+    def inspect(self, raw, analyze=False):
         if not self.pool:
             self.pool = get_context("spawn").Pool(1, maxtasksperchild=1000)
         try:
-            return self.pool.apply_async(parse, (raw,)).get(6)
+            return self.pool.apply_async(parse, (raw,analyze)).get(6)
         except Exception:
             self.__exit__()
             return dict(valid=0, detail="Vorschau nicht möglich. Für Benchmark gesperrt.")

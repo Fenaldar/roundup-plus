@@ -31,3 +31,11 @@ CPython 3.13.2 x64, Tk 8.6, SQLite 3.45.3. Einzelmessung mit zwei Eingangs-ZIPs,
 | Erneut eingelesene Originale | 3.763 von 3.763 in neun ZIPs |
 
 Zeitmessung mit perf_counter. Der Hauptthread ruft während der Hintergrundarbeit ungefähr alle 20 ms Tk update und GetProcessMemoryInfo für Hauptprozess und aktive Python-Kinder auf. Arbeitssätze können gemeinsam genutzten Speicher mehrfach erfassen oder kurze Spitzen verfehlen. Die Abstände sind keine Messung der tatsächlichen Eingabelatenz. Suche und Filter enthalten die Tabellenaktualisierung. Exportdauer ohne spätere Verifikation. Der Test vergleicht Anzahl, Menge der neu berechneten SHA-256 und eindeutige Labels. Große reale Anhänge, private Bestände, Leistung auf ALL-INKL und Netzwerkübertragung wurden nicht getestet.
+
+## Ergänzung 2.4.6f
+
+Der Aufruf zur Testsuche oben umfasst nun 19 Tests. Unter Windows laufen 18 einschließlich beider Tk-Tests. Unter Linux mit PHP_E2E=1 laufen bei fehlendem DISPLAY die 17 Tests ohne grafische Sitzung. test_bulk_php übergibt zusätzlich eine tatsächlich gesammelt bestätigte Gruppe und eine einzelne Spam-Nachricht als ZIP sowie EML an den unveränderten PHP-Benchmark.
+
+test_preparation.py prüft Vorschläge, acht Nachrichtentypen, gefälschte Absender, geänderte Links, unbekannte Kontakte, auffällige Zahlungsnachrichten, Abweichungen, Konflikte, Stichproben, Anpassungen der Vorlagen, Rücknahme, Regelsteuerung, Wiederaufnahme, Versionswechsel mit simuliertem Fehler, Sicherung und Wiederherstellung, gesperrte Validierung und reproduzierbare Zuteilung. Die alte Größenprüfung bestätigt Validierung jetzt einzeln. Im erneuten Lauf wurden sämtliche 3.763 Nachrichten aus neun ZIPs geprüft.
+
+Der zusätzliche Windows-Versuch ist mit py -3.13 -B tools/corpus-manager/tests/trial.py startbar. Die [Ergebnisse und Aussagegrenzen](phase-2.4.6f.md) sind getrennt von den Messwerten der Vorgängerversion zu lesen.

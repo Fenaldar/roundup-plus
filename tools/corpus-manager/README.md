@@ -2,17 +2,21 @@
 
 Lokales Werkzeug für Windows 11 x64. Es bereitet private Benchmarks vor und gehört nicht zur produktiven PHP-Installation.
 
+## 2.4.6f · Aufbereitung
+
+Vor dem Öffnen vorhandener Daten die [Aktualisierungsanleitung](../../docs/corpus-manager-update.md) lesen. Für große Importe [Aufbereitung](../../docs/corpus-manager-automation.md) verwenden. Im ZIP liegen beide Anleitungen unter docs.
+
 ## Start in drei Schritten
 
 1. ZIP in einen eigenen Programmordner entpacken. Eine vollständige CPython-3.13-Installation für Windows mit Tcl/Tk, SQLite und Python-Launcher ist erforderlich. Im Python-Installer die Installation für den eigenen Benutzer und Tcl/Tk wählen. Ein Administratorzugriff ist für das Programm nicht erforderlich. Getestet mit 3.13.2. Keine Pakete über pip installieren.
 2. **Start.cmd** doppelklicken. Alternativ im entpackten Ordner in PowerShell `py -3.13 -B src/app.py` ausführen. Fehlt der Launcher, den vollständigen Pfad zur python.exe verwenden, etwa `& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -B src/app.py`. Bei fehlendem Tk die Python-Installation ergänzen.
 3. **Arbeitsordner wählen** und einen leeren, privaten Ordner außerhalb von Git, Netzlaufwerken und Synchronisierung wählen. Bei späteren Starts denselben Ordner öffnen. Die Datenbank enthält auch die EML-Originale. Sie ist unverschlüsselt.
 
-**+ Dateien** nimmt eine oder mehrere EML- und ZIP-Dateien entgegen. Unter **Nachrichten** zuerst den Bestand mit D oder V setzen, dann mit L, S oder P bestätigen. Der Import bestätigt keine Klasse. **Sichern** legt eine vollständige lokale Kopie an.
+**+ Dateien** nimmt eine oder mehrere EML- und ZIP-Dateien entgegen. Unter **Nachrichten** zuerst den Bestand mit D oder V setzen, Entwicklung mit L, S oder P bestätigen und Validierung unter Aufbereitung getrennt sichten. Der Import bestätigt keine Klasse. **Sichern** legt eine vollständige lokale Kopie an.
 
 Das Paket lässt sich mit vorhandener Python-Laufzeit verschieben. Es enthält keine EXE und keine eingebettete Laufzeit. Den Programmordner und den privaten Datenordner getrennt halten.
 
-Im Repository stehen [Handbuch](../../docs/corpus-manager.md), [Sicherheitsgrenzen](../../docs/corpus-manager-safety.md), [Tests](../../docs/corpus-manager-tests.md) und [Phasenbericht](../../docs/phase-2.4.6e.md). Im entpackten Paket dieselben Dateien im Unterordner docs öffnen.
+Im Repository stehen [Handbuch](../../docs/corpus-manager.md), [Sicherheitsgrenzen](../../docs/corpus-manager-safety.md), [Tests](../../docs/corpus-manager-tests.md) und [Phasenbericht](../../docs/phase-2.4.6f.md). Im entpackten Paket dieselben Dateien im Unterordner docs öffnen.
 
 ## Komponenten und Lizenzen
 

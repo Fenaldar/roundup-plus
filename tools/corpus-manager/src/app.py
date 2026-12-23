@@ -6,6 +6,7 @@ from collections import Counter
 
 from dialogs import NAVY, TEAL, button, code, exports, form, job, setup, style, wizard
 from exporter import counts
+from preparation import metrics
 from store import BOXES, CATEGORIES, CLASSES, GOALS, SETS, STATES, Store
 
 COLUMNS = dict(subject=("Betreff",210),name=("Absender",140),label=("Klasse",115),
@@ -70,7 +71,8 @@ class App:
         tk.Label(top,text="ROUNDUP  +    /    Corpus Manager",font=("Segoe UI",15,"bold"),
                  bg=NAVY,fg="white",padx=18,pady=12).pack(side="left")
         tk.Label(top,text="●  Lokal    ·    Offline     ",bg=NAVY,fg="#86e4cc").pack(side="right")
-        actions(root,[("Übersicht",self.dashboard),("Nachrichten",self.browse),
+        from workspace import Workspace
+        actions(root,[("Übersicht",self.dashboard),("Nachrichten",self.browse),("Aufbereitung",lambda:Workspace(self)),
                       ("+ Dateien",lambda:wizard(self)),("+ Ordner",lambda:wizard(self,True)),
                       ("Export",lambda:exports(self)),("Sichern",lambda:self.run("Sicherung",self.s.backup)),
                       ("Validierung sperren",self.freeze),("Einstellungen",self.settings),
@@ -241,6 +243,10 @@ class App:
         self.home.pack(fill="both",expand=True)
         rows = list(self.rows.values())
         stats = counts(rows)
+        if self.s.analysis:
+            stats.update(metrics(self.s.analysis))
+        else:
+            stats["Aufbereitung"] = "Starten"
         cards = ttk.Frame(self.home)
         cards.pack(fill="x")
         for i,k in enumerate(("Importiert","Eindeutig","Dubletten","Bestätigt","Entwicklung","Validierung")):
@@ -266,6 +272,8 @@ class App:
             totals[dataset,group] += n
         for i,(_, *cats) in enumerate(GOALS):
             goals.insert("","end",values=(" / ".join(cats),totals["development",i],totals["validation",i],targets[i]))
+        goals.insert("","end",values=("Gesamt",*(sum(v for (d,_),v in totals.items() if d==ds)
+                     for ds in ("development","validation")),sum(targets)))
         goals.insert("","end",values=("Ohne Kategorie",totals["development",-1],totals["validation",-1],"–"))
         summary = section("Prüfstand",[("Merkmal",210),("Anzahl",70)])
         for k,v in stats.items():
@@ -345,6 +353,10 @@ class App:
         ids = self.view.selection()
         if not ids:
             return
+        if any(self.rows[x]["dataset"]=="validation" and self.rows[x]["state"]!="confirmed" for x in ids):
+            if patch.get("state")=="confirmed" or "label" in patch:
+                messagebox.showinfo("Unabhängige Sichtung","Unter Aufbereitung → Validierung einzeln prüfen.")
+                return
         dest = self.neighbor() if advance and len(ids)==1 else ids[0]
         locked = self.s.get("frozen") and (patch.get("dataset")=="validation" or any(self.rows[x]["locked"] for x in ids))
         reason = ""

@@ -30,6 +30,7 @@ def style(root):
 
 
 def form(root, title, fields, submit="Übernehmen"):
+    previous = root.grab_current()
     win = tk.Toplevel(root)
     win.title(title)
     win.transient(root)
@@ -60,6 +61,8 @@ def form(root, title, fields, submit="Übernehmen"):
     win.bind("<Escape>",lambda e: win.destroy())
     win.grab_set()
     root.wait_window(win)
+    if previous and previous.winfo_exists():
+        previous.grab_set()
     return result
 
 
@@ -68,6 +71,7 @@ def code(mapping, name):
 
 
 def job(root, title, operation, done):
+    previous = root.grab_current()
     win = tk.Toplevel(root)
     win.title(title)
     win.transient(root)
@@ -101,6 +105,8 @@ def job(root, title, operation, done):
             return
         bar.stop()
         win.destroy()
+        if previous and previous.winfo_exists():
+            previous.grab_set()
         value = result.get()
         if isinstance(value,Exception):
             messagebox.showerror(title,str(value),parent=root)
@@ -118,8 +124,10 @@ def wizard(app, folder=False):
         return
     opts = form(app.root,f"Import · {len(paths)} Auswahl(en)",[
         ("Vorläufige Klasse",CLASSES["unclassified"],CLASSES.values()),
-        ("Postfach","",BOXES),("Ursprungsordner","",None)],"Lokal importieren")
+        ("Postfach","",BOXES),("Ursprungsordner","",None),
+        ("Automatisch analysieren","Ja" if app.s.get("automatic",True) else "Nein",["Ja","Nein"])],"Lokal importieren")
     if opts:
+        app.s.configure("automatic",opts["Automatisch analysieren"]=="Ja")
         app.run("Import",lambda p: app.s.ingest(paths,code(CLASSES,opts["Vorläufige Klasse"]),
                                                 opts["Postfach"],opts["Ursprungsordner"],p))
 

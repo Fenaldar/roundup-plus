@@ -84,7 +84,9 @@ def trial(path, capture=None):
     for i,category in enumerate(("Rechnung","Kundenanfrage","Terminbestätigung","Bestellung","Kursanmeldung")):
         s.change(ids[i:1800:5],dict(dataset="development",label="legitimate",state="confirmed",category=category))
     s.change(ids[1800:1900],dict(dataset="development",label="phishing",state="confirmed"))
-    s.change(ids[1900:],dict(dataset="validation",label="spam",state="confirmed"))
+    s.change(ids[1900:],dict(dataset="validation"))
+    for sha in ids[1900:]:
+        s.change([sha],dict(label="spam",state="confirmed"),"Synthetische Sichtung")
     s.freeze()
     stats["db_bytes"] = (s.path/"corpus.sqlite3").stat().st_size
     start = clock()

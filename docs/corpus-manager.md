@@ -1,5 +1,9 @@
 # Corpus Manager · Bedienungsanleitung
 
+**Version 2.4.6f** · [Sicher aktualisieren](corpus-manager-update.md) · [Aufbereitung Schritt für Schritt](corpus-manager-automation.md)
+
+Für umfangreiche Importe **Aufbereitung** öffnen und erst Bestände trennen. D und V setzen die Bindung dauerhaft für die Lernberechtigung. Neue Validierungsfälle ausschließlich unter **Aufbereitung → Validierung → Einzeln prüfen** bestätigen. Die folgenden Klassentasten dienen der herkömmlichen Sichtung außerhalb der offenen Validierung.
+
 ## Arbeitsbereich
 
 [Windows-Start](../tools/corpus-manager/README.md) und [Sicherheitsgrenzen](corpus-manager-safety.md) vor dem ersten Import lesen. Im ZIP liegt die Startanleitung direkt neben Start.cmd. Nur freigegebene Bestände verwenden. Die zurückgestellten 1.169 Validierungsnachrichten bleiben unangetastet.
