@@ -34,3 +34,15 @@ profiles.conf.*
 *.[Cc][Ss][Vv]
 *.[Ll][Aa][Bb][Ee][Ll][Ss]
 *.[Ll][Aa][Bb][Ee][Ll][Ss].*
+
+# Local corpus, snapshots and interrupted exports
+*.sqlite*
+*.db
+*.partial
+**/Roundup-Corpus/
+**/exports/
+**/backups/
+**/manifest.json
+**/export-summary.md
+**/bericht.md
+*.pyc
