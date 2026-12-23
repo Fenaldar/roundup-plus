@@ -175,6 +175,7 @@ CONF;
     require __DIR__ . '/benchmark-labels.php';
     require __DIR__ . '/benchmark-brands.php';
     require __DIR__ . '/benchmark-blacklist.php';
+    require __DIR__ . '/benchmark-content.php';
     symlink("$root/ham/ok.eml", "$root/spam/link.eml");
     invokeBenchmark([$root,'A',"$root/spam","$root/linked"], false);
     echo 'Private benchmark synthetic tests passed on PHP ', PHP_VERSION, ' ICU ', INTL_ICU_VERSION, "\n";

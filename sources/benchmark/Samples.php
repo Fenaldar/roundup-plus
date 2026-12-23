@@ -35,7 +35,7 @@ final class Samples
     private const ARCHIVE = 268435456;
     private const HEADER = 262144;
 
-    public static function read(string $path, bool $zipDirectory = false, bool $identify = false): \Generator
+    public static function read(string $path, bool $zipDirectory = false, bool $identify = false, bool $content = false): \Generator
     {
         demand(str_starts_with($path, '/'), 'local-input-required');
         $members = $expanded = 0;
@@ -64,7 +64,7 @@ final class Samples
                 sort($archives, SORT_STRING);
                 foreach ($archives as $archive) {
                     $found = false;
-                    foreach (self::archive($archive, $members, $expanded, $identify) as $entry => $header) {
+                    foreach (self::archive($archive, $members, $expanded, $identify, $content) as $entry => $header) {
                         $found = true;
                         yield basename($archive) . '/' . $entry => $header;
                     }
@@ -80,17 +80,17 @@ final class Samples
                     $before = lstat($file);
                     demand($stat['ino'] === $before['ino'] && $stat['dev'] === $before['dev']
                         && $stat['size'] === $size, 'changed-input');
-                    yield basename($file) => self::header($stream, $size, null, $identify);
+                    yield basename($file) => self::header($stream, $size, null, $identify, $content);
                 } finally {
                     fclose($stream);
                 }
             }
         } else {
-            yield from self::archive(privatePath($path, false), $members, $expanded, $identify);
+            yield from self::archive(privatePath($path, false), $members, $expanded, $identify, $content);
         }
     }
 
-    private static function archive(string $path, int &$members, int &$total, bool $identify): \Generator
+    private static function archive(string $path, int &$members, int &$total, bool $identify, bool $content): \Generator
     {
         demand(class_exists(ZipArchive::class), 'zip-extension-required');
         $length = filesize($path);
@@ -138,7 +138,7 @@ final class Samples
                 $stream = $zip->getStreamIndex($i);
                 demand(is_resource($stream), 'zip-stream');
                 try {
-                    yield $name => self::header($stream, $size, $crc, $identify);
+                    yield $name => self::header($stream, $size, $crc, $identify, $content);
                 } finally {
                     fclose($stream);
                 }
@@ -148,10 +148,11 @@ final class Samples
         }
     }
 
-    // Only the original header is retained. ZIP bodies are streamed through
-    // length and CRC checks without parsing, expanding MIME or writing files.
-    private static function header($stream, int $size, ?int $crc, bool $identify): array
+    // Only explicit content runs retain a bounded message. All ZIP bodies pass
+    // through length and CRC checks without extraction.
+    private static function header($stream, int $size, ?int $crc, bool $identify, bool $content): array
     {
+        $message = $content && $size <= 4194304 ? '' : null;
         $prefix = '';
         $header = null;
         $read = 0;
@@ -160,6 +161,9 @@ final class Samples
         while (!feof($stream)) {
             $chunk = fread($stream, min(65536, $size - $read + 1));
             demand($chunk !== false && ($chunk !== '' || feof($stream)), 'input-read');
+            if ($message !== null) {
+                $message .= $chunk;
+            }
             $read += strlen($chunk);
             demand($read <= $size, 'expanded-size');
             if ($identify) {
@@ -178,12 +182,13 @@ final class Samples
                 } elseif (strlen($prefix) >= self::HEADER) {
                     $header = '';
                 }
-                if (!$identify && $crc === null && $header !== null) {
+                if (!$content && !$identify && $crc === null && $header !== null) {
                     return [$header, null];
                 }
             }
         }
         demand($read === $size && ($crc === null || hexdec(hash_final($hash)) === $crc), 'input-integrity');
-        return [$header ?? '', $identify ? hash_final($identity) : null];
+        $result = [$header ?? '', $identify ? hash_final($identity) : null];
+        return $content ? [...$result, $message] : $result;
     }
 }

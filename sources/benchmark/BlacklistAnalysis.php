@@ -63,7 +63,7 @@ final class BlacklistAnalysis
         demand(fwrite($file, $data) === strlen($data) && fflush($file) && fclose($file), 'incomplete-write');
     }
 
-    private static function readList(string $path): array
+    public static function readList(string $path): array
     {
         privatePath($path, false);
         demand(str_ends_with($path, '.list') && filesize($path) <= 1048576, 'private-list');
@@ -126,6 +126,14 @@ final class BlacklistAnalysis
                 hash('sha256', serialize([$policy,$this->rules[$alias]]))];
         }
         $this->manifest['guards_sha256'] = hash('sha256', serialize($this->guards));
+    }
+
+    // Reuse the same parser, strategy gates and policies for a fixed content control.
+    public static function control(Configuration $config, array $aliases, array $options): array
+    {
+        $run = new self();
+        $run->setup($config, $aliases, null, $options);
+        return [$run->policies,$run->decide(...),$run->manifest,$run->scope];
     }
 
     private function guardBrands(array $rules): void

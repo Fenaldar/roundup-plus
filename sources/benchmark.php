@@ -44,6 +44,12 @@ try {
     if (($argv[1] ?? '') === '--inventory' || ($argv[1] ?? '') === '--count-reviews') {
         throw new Failure('invalid-arguments');
     }
+    if (in_array($argv[1] ?? '', ['--analyze-content','--compare-content'], true)) {
+        require_once __DIR__ . '/benchmark/ContentRun.php';
+        Roundup\Benchmark\ContentRun::run(array_slice($argv, 2), $argv[1] === '--compare-content');
+        echo "Offline content analysis complete.\n";
+        exit(0);
+    }
     if (($argv[1] ?? '') === '--analyze-blacklist') {
         require_once __DIR__ . '/benchmark/BlacklistAnalysis.php';
         Roundup\Benchmark\BlacklistAnalysis::run(array_slice($argv, 2));
