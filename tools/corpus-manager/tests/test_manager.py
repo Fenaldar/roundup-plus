@@ -139,6 +139,70 @@ class TestManager(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(messages([self.eml]))
 
+    def test_eligibility(self):
+        self.s.ingest([self.zip],"spam")
+        self.s.change([A,B],dict(dataset="validation"))
+        for state in ("provisional","unchecked","excluded","review"):
+            self.s.change([A,B],dict(state=state))
+            with self.assertRaises(ValueError):
+                export(self.s,"validation")
+        self.s.change([A,B],dict(label="uncertain",state="confirmed"))
+        with self.assertRaises(ValueError):
+            export(self.s,"validation")
+        self.s.change([A],dict(label="legitimate"),acknowledge=True)
+        self.s.freeze()
+        with self.assertRaises(ValueError):
+            export(self.s,"development")
+        out = Path(export(self.s,"validation"))
+        self.assertEqual(next(out.rglob("manual.labels")).read_bytes(),(A+" legitimate\n").encode())
+        with self.s.db:
+            self.s.db.execute("UPDATE originals SET raw=? WHERE sha=?",(b"damaged",A))
+        with self.assertRaises(ValueError):
+            export(self.s,"validation")
+        with self.assertRaises(ValueError):
+            self.s.backup()
+
+    def test_damaged_and_nested(self):
+        self.zip.write_bytes(b"PK\x03\x04invalid")
+        with self.assertRaises(ValueError):
+            list(messages([self.zip]))
+        data = RAW
+        for i in range(20):
+            boundary = f"edge{i}".encode()
+            data = (b"Content-Type: multipart/mixed; boundary="+boundary+b"\r\n\r\n--"+boundary+
+                    b"\r\n"+data+b"\r\n--"+boundary+b"--\r\n")
+        with self.assertRaises(ValueError):
+            parse(data)
+        alias = self.p/"alias.eml"
+        alias.hardlink_to(self.eml)
+        with self.assertRaises(ValueError):
+            list(messages([alias]))
+
+    @unittest.skipUnless(os.name=="nt" or os.environ.get("DISPLAY"),"Grafische Sitzung erforderlich")
+    def test_desktop(self):
+        from app import App, tk, style
+        self.s.ingest([self.zip])
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        style(root)
+        app = App(root,self.s)
+        root.update()
+        app.browse()
+        root.update()
+        app.search.focus_force()
+        root.update()
+        app.search.event_generate("<KeyPress-s>")
+        root.update()
+        self.assertTrue(all(r["label"]=="unclassified" for r in self.s.rows()))
+        app.view.focus_force()
+        root.update()
+        app.search.delete(0,"end")
+        app.view.event_generate("<KeyPress-l>")
+        root.update()
+        self.assertEqual(sum(r["label"]=="legitimate" for r in self.s.rows()),1)
+        app.undo()
+        self.assertTrue(all(r["label"]=="unclassified" for r in self.s.rows()))
+
     def test_export(self):
         self.s.ingest([self.zip])
         self.s.change([A,B],dict(state="confirmed",label="phishing",dataset="development"))

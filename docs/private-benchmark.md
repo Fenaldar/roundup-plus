@@ -210,3 +210,12 @@ Subject decoding is report-only and capped at 8 KiB. Use a smaller batch
 if provider memory, execution time, disk quotas or archive limits intervene.
 
 [Phase 2.4.3a · Targeted parser comparison and ALL-INKL commands](targeted.md)
+
+## Local corpus preparation
+
+The optional [Corpus Manager](corpus-manager.md) runs separately on Windows.
+Use one complete development or validation export per run. Pass its matching
+manual.labels with --labels to enable ZIP directories and exact-byte labels.
+Only confirmed legitimate and spam cases qualify, with confirmed phishing
+mapped to spam. Never use validation exports for development. Keep all data,
+hashes, manifests and reports outside the checkout and web root.

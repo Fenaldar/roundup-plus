@@ -24,14 +24,14 @@ def local(path, private=False):
                 and all(":" not in part and not part.endswith((" ", "."))
                         for part in p.parts[1:]), "Lokales Laufwerk erforderlich")
     for item in [*reversed(p.parents), p]:
-        if private:
-            require(not os.path.lexists(item / ".git"), "Bitte außerhalb von Git speichern")
         try:
             info = item.lstat()
         except FileNotFoundError:
             continue
         require(not stat.S_ISLNK(info.st_mode) and not getattr(info, "st_file_attributes", 0) & 1024,
                 "Links und Reparse Points sind gesperrt")
+        if private and stat.S_ISDIR(info.st_mode):
+            require(not os.path.lexists(item / ".git"), "Bitte außerhalb von Git speichern")
         if not stat.S_ISDIR(info.st_mode):
             require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "Keine Sonderdateien oder Hardlinks")
     return p

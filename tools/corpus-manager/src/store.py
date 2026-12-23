@@ -150,9 +150,10 @@ class Store:
             if len(group) < 2:
                 continue
             cross = {"development", "validation"} <= {r["dataset"] for r in group}
+            sum_visible = sum(not r["locked"] for r in group)
             for r in group:
                 r["overlap"] |= cross
-                if not r["locked"]:
+                if not r["locked"] and sum_visible >= 2:
                     r["groups"].append(GROUPS[k]+" "+h[:8])
         for r in rows:
             if r["locked"]:
@@ -168,7 +169,11 @@ class Store:
             return "Eingefroren · Inhalte ausgeblendet"
         text = self.db.execute("SELECT detail FROM originals WHERE sha=?", (sha,)).fetchone()[0]
         sources = self.db.execute("SELECT batch,source,hint,box,folder FROM sources WHERE sha=?", (sha,))
-        return text+"\n\nPRÜFUNG · "+row[1]+"\nHERKUNFT\n"+"\n".join(" · ".join(x) for x in sources)
+        lines = []
+        for batch,source,hint,box,folder in sources:
+            path,sep,entry = source.partition(" / ")
+            lines.append(" · ".join([batch,os.path.basename(path)+sep+entry,CLASSES[hint],box,folder]))
+        return text+"\n\nPRÜFUNG · "+row[1]+"\nHERKUNFT\n"+"\n".join(lines)
 
     def freeze(self):
         with self.db:

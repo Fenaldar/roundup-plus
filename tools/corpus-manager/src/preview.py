@@ -45,6 +45,8 @@ def parse(raw):
     sep = re.search(rb"\r?\n\r?\n", raw[:262144])
     if not sep or raw[:sep.end()].count(b"\n") > 2000:
         raise ValueError()
+    if len(re.findall(rb"(?im)^(?:content-type:|--[^\r\n]{1,80}\r?$)", raw)) > 650:
+        raise ValueError()
     msg = BytesParser(policy=policy.default).parsebytes(raw)
 
     def header(field):
@@ -64,10 +66,12 @@ def parse(raw):
     except (ValueError, TypeError, OverflowError):
         pass
     parts, files, links = [], [], []
+    complete = True
     stack = [(msg, 0)]
     count = 0
     while stack:
         part, depth = stack.pop()
+        complete &= not bool(part.defects)
         count += 1
         if depth > 16 or count > 200:
             raise ValueError()
@@ -88,6 +92,7 @@ def parse(raw):
                 content = "".join(html.text)
                 links.extend(html.links)
             parts.append(clean(content))
+        complete &= not bool(part.defects)
     body = "\n".join(parts)[:65536]
     links.extend(re.findall(r'https?://[^\s<>"]{1,1024}', body, re.I))
     ids = re.findall(r"<[^<>]+>", header("References") or header("In-Reply-To") or header("Message-ID"))
@@ -100,7 +105,7 @@ def parse(raw):
               + "\n".join(dict.fromkeys(links))[:8192] + "\n\nANHÄNGE\n" + "\n".join(files)
               + "\n\nAUTHENTIFIZIERUNG · ungeprüft\n" + auth)
     return dict(name=name or sender, address=address, domain=domain, subject=subject, date=date,
-                attachments=len(files), detail=clean(detail), valid=int(not msg.defects and bool(msg.keys())),
+                attachments=len(files), detail=clean(detail), valid=int(complete and bool(msg.keys())),
                 campaign=key(domain+" "+re.sub(r"\d+", "#", topic)) if domain and topic else "",
                 edition=key(address+topic) if address and topic else "",
                 thread=key(ids[0] if ids else ""), similar=key(normalized) if len(normalized)>30 else "")
